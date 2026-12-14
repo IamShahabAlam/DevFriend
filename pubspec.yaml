@@ -1,0 +1,57 @@
+name: devfriend
+description: "DevFriend - Flutter + GetX application."
+# Private app: prevents accidental publishing to pub.dev.
+publish_to: 'none'
+
+# version: <build-name>+<build-number>
+# Keep AppStrings.kappVersionWithDate / kappBuildNumber in sync when bumping this.
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.7
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+
+  # State management, routing & DI
+  get: ^4.7.3
+  # Networking & storage
+  http: ^1.6.0
+  shared_preferences: ^2.5.4
+  connectivity_plus: ^7.0.0
+  path_provider: ^2.1.5
+  hive_ce: ^2.20.0
+  hive_ce_flutter: ^2.3.4
+  # Formatting & dates
+  intl: ^0.20.2
+  jiffy: ^6.4.4
+  # UI
+  google_fonts: ^7.0.0
+  flutter_animate: ^4.5.2
+  lottie: ^3.3.2
+  flutter_svg: ^2.2.3
+  flutter_html: ^3.0.0
+  # Device / platform helpers
+  url_launcher: ^6.3.2
+  file_picker: ^10.3.8
+  vibration: ^3.1.5
+  flutter_jailbreak_detection_plus: ^1.10.7
+  open_settings_plus: ^0.4.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/theme/
+    - assets/images/
+    - assets/lottie/
+    - assets/svg/
