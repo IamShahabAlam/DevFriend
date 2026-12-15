@@ -1,17 +1,26 @@
 # DevFriend: notes for Claude Code
 
-Flutter + GetX app. README.md is the source of truth for architecture and the feature pattern. Read it before adding a feature.
+DevFriend is a local-first developer toolkit for phones, built with Flutter and GetX. It has six modules: Network Lab, Location Lab, Device Lab, API Lab, UI Inspector and Dev Toolkit. There is no backend and no account. Architecture is in README.md; the reasons behind the decisions are in TECHNICAL_DECISIONS.md. The product spec is the source of truth for behaviour.
 
 ## Commands
 - `flutter analyze`: must report "No issues found!" before work is done.
-- `flutter test`: all tests must pass. `test/app_smoke_test.dart` boots the whole app.
+- `flutter test`: every test must pass. `test/app/foundation_test.dart` boots the whole app.
+
+## Layout
+- `lib/core/`: theme and tokens, storage (`HiveService`, `Boxes`, `CacheField`, `SecureStore`), native contracts and channel engines, `SessionManager`, shared widgets (`Df*`) and utils (`Format`, `Ids`, `SafeZip`).
+- `lib/app/`: `InitBindings`, routes (`PageNames` + `appRoutes()`), `ToolRegistry`, stores, search, backup, `DataEvents`.
+- `lib/features/<module>/`: screens (Controller + Binding + `GetView`), `logic/` (pure Dart, unit-tested), `data/` (repositories), `<module>_routes.dart` (GetPages and `register<Module>Services()`).
+- Native code: `android/app/src/main/kotlin/com/example/devfriend/<module>/`, plus the Swift device bridge in `ios/Runner/`.
 
 ## Rules
-- Layers: View (`GetView<C>`) → Controller (`GetxController` + `Binding` at the bottom of the same file) → Repository (`lib/data/repositories/<module>/`) → `APIProvider.instance.request(...)`. Views never call repositories.
-- Every new screen needs a `PageNames` constant (`lib/routes/app_pages.dart`) and a `GetPage` with its binding (`lib/routes/app_routes.dart`).
-- Endpoints go in `ApiEndPoint` (one private class per module). Prefs keys go in `AppCache`. UI strings go in `AppStrings`. Asset names go in `AppAssets`.
-- Persisted state uses `CacheField<T>` inside a store in `lib/app/service/service_handler/`. A new store must be registered in `InitBindings` and cleared in `AuthRepo.clearSession()`.
-- Controller catch blocks call `ApiUtility.controllersCatch(e, methodName: '...')`. Log with `Logger.logs`, never `print`.
-- Use `PopScope`, not `WillPopScope`. Check `context.mounted` after an `await`. Give public functions explicit parameter and return types.
-- Reuse the widgets in `lib/app/utils/custom_widgets/` and the size helpers in `app_size_config.dart` before writing new ones.
-- If a native plugin runs at startup, stub its channel in `test/app_smoke_test.dart`.
+- Views → controllers → repositories/services/engines. Views never touch Hive, dio or channels.
+- New screen: add a `PageNames` constant, add a `GetPage` with its binding in the module's routes file, and add a `ToolRegistry` entry if users should be able to search for it.
+- Records are JSON maps keyed by `id` (UUID from `Ids.uuid()`) and carry `schema`, `createdAt` and `updatedAt`.
+- Secret values go only into `HiveService.to.secure` under `devfriend.secret.<module>.<uuid>`; the record stores the reference. A file reference is a path relative to the documents directory, under `fileRef`.
+- Modules that cache Hive data listen to `DataEvents.changes`.
+- Capabilities come from the native engine (`CapabilityStatus`). Never fake a result or show "Running" based on persisted state alone.
+- No `HttpOverrides`, no TLS bypass, no telemetry, no hard-coded endpoints or credentials. Imported content is never run automatically.
+- Catch errors at controller boundaries and log with `Logger.logs`, never `print`. Use `PopScope`, check `context.mounted` after `await`, and give public functions explicit types.
+- Layouts must work at 320 px wide and 200% text scale, in light and dark. Use `context.df` and `context.cs` for colours, never hex values.
+- Widget tests use `pumpApp()`, which runs Hive in memory. Wrap real file or network I/O in `tester.runAsync`. Native engines are faked with `FakeEngines`.
+- Commit only when the user asks. Never commit signing keys.

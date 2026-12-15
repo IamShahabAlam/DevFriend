@@ -1,5 +1,5 @@
 name: devfriend
-description: "DevFriend - Flutter + GetX application."
+description: "DevFriend - your everyday development & testing companion."
 # Private app: prevents accidental publishing to pub.dev.
 publish_to: 'none'
 
@@ -19,27 +19,45 @@ dependencies:
   # State management, routing & DI
   get: ^4.7.3
   # Networking & storage
-  http: ^1.6.0
-  shared_preferences: ^2.5.4
   connectivity_plus: ^7.0.0
   path_provider: ^2.1.5
   hive_ce: ^2.20.0
   hive_ce_flutter: ^2.3.4
   # Formatting & dates
   intl: ^0.20.2
-  jiffy: ^6.4.4
   # UI
-  google_fonts: ^7.0.0
   flutter_animate: ^4.5.2
-  lottie: ^3.3.2
-  flutter_svg: ^2.2.3
-  flutter_html: ^3.0.0
   # Device / platform helpers
   url_launcher: ^6.3.2
   file_picker: ^10.3.8
   vibration: ^3.1.5
-  flutter_jailbreak_detection_plus: ^1.10.7
-  open_settings_plus: ^0.4.0
+  flutter_secure_storage: ^10.3.4
+  dio: ^5.11.1
+  share_plus: ^12.0.2
+  crypto: ^3.0.8
+  yaml: ^3.1.4
+  xml: ^6.6.1
+  archive: ^4.7.1
+  image: ^4.13.1
+  barcode: ^2.2.9
+  barcode_widget: ^2.0.4
+  mobile_scanner: ^7.5.1
+  google_mlkit_text_recognition: ^0.16.0
+  camera: ^0.12.0+2
+  record: ^6.2.1
+  audioplayers: ^6.7.1
+  sensors_plus: ^7.1.1
+  flutter_map: ^8.3.2
+  latlong2: ^0.10.1
+  geolocator: ^14.0.2
+  permission_handler: ^13.0.2
+  timezone: ^0.11.2
+  flutter_timezone: ^5.1.1
+
+dependency_overrides:
+  # permission_handler_android 14.x requires Android Gradle Plugin 9 (built-in Kotlin DSL); this project
+  # uses AGP 8.11. 13.0.1 implements the same platform interface. Remove when the project moves to AGP 9.
+  permission_handler_android: 13.0.1
 
 dev_dependencies:
   flutter_test:
@@ -51,7 +69,25 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/theme/
     - assets/images/
-    - assets/lottie/
-    - assets/svg/
+    - assets/fonts/Inter-LICENSE.txt
+    - assets/fonts/JetBrainsMono-LICENSE.txt
+    - assets/licenses/
+
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/JetBrainsMono-Medium.ttf
+          weight: 500

@@ -1,0 +1,47 @@
+{
+  "swagger": "2.0",
+  "info": { "title": "Warehouse Stock API", "version": "0.9" },
+  "host": "stock.example.test",
+  "basePath": "/api",
+  "schemes": ["http", "https"],
+  "consumes": ["application/json"],
+  "securityDefinitions": {
+    "basicAuth": { "type": "basic" },
+    "machine": { "type": "oauth2", "flow": "application", "tokenUrl": "https://auth.example.test/token", "scopes": { "stock:write": "Write stock" } }
+  },
+  "security": [ { "basicAuth": [] } ],
+  "paths": {
+    "/items/{sku}": {
+      "put": {
+        "tags": ["Items"],
+        "operationId": "updateItem",
+        "parameters": [
+          { "name": "sku", "in": "path", "required": true, "type": "string", "x-example": "SKU-778" },
+          { "name": "body", "in": "body", "required": true, "schema": { "$ref": "#/definitions/Item" } }
+        ],
+        "security": [ { "machine": ["stock:write"] } ]
+      }
+    },
+    "/items/{sku}/photo": {
+      "post": {
+        "tags": ["Items"],
+        "summary": "Upload photo",
+        "consumes": ["multipart/form-data"],
+        "parameters": [
+          { "name": "sku", "in": "path", "required": true, "type": "string" },
+          { "name": "file", "in": "formData", "type": "file", "required": true },
+          { "name": "note", "in": "formData", "type": "string", "default": "front" }
+        ]
+      }
+    },
+    "/items": {
+      "get": {
+        "operationId": "listItems",
+        "parameters": [ { "name": "limit", "in": "query", "type": "integer", "default": 25 } ]
+      }
+    }
+  },
+  "definitions": {
+    "Item": { "type": "object", "properties": { "sku": { "type": "string" }, "quantity": { "type": "integer", "example": 12 } } }
+  }
+}

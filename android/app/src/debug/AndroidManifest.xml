@@ -4,4 +4,14 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+
+    <!-- Network Lab engine test hook (debug builds only; drives the VPN engine via `adb shell am start`). -->
+    <application>
+        <activity
+            android:name="com.example.devfriend.network.debug.NetDebugActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
 </manifest>

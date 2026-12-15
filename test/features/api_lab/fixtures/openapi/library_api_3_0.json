@@ -1,0 +1,109 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Northwind Library API", "version": "2.4.0", "description": "Fictional library lending service." },
+  "servers": [
+    { "url": "https://{region}.library.example.test/v2", "variables": { "region": { "default": "eu", "enum": ["eu", "us"] } } },
+    { "url": "https://staging.library.example.test/v2" }
+  ],
+  "tags": [
+    { "name": "Members", "description": "Library members" },
+    { "name": "Books", "description": "Catalogue" }
+  ],
+  "security": [ { "bearerAuth": [] } ],
+  "paths": {
+    "/books": {
+      "get": {
+        "tags": ["Books"],
+        "operationId": "listBooks",
+        "summary": "List books",
+        "parameters": [
+          { "name": "page", "in": "query", "required": false, "schema": { "type": "integer", "default": 1 } },
+          { "name": "q", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Request-Id", "in": "header", "required": false, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "Accept", "in": "header", "schema": { "type": "string" } }
+        ]
+      },
+      "post": {
+        "tags": ["Books"],
+        "operationId": "createBook",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NewBook" } } }
+        },
+        "security": [ { "apiKeyHeader": [] } ]
+      }
+    },
+    "/books/{bookId}": {
+      "parameters": [ { "$ref": "#/components/parameters/BookId" } ],
+      "get": { "tags": ["Books"], "summary": "Get a book", "security": [] },
+      "delete": { "tags": ["Books"], "operationId": "deleteBook", "callbacks": { "onDelete": {} } }
+    },
+    "/members/{memberId}/avatar": {
+      "put": {
+        "tags": ["Members"],
+        "summary": "Upload avatar",
+        "parameters": [ { "name": "memberId", "in": "path", "required": true, "schema": { "type": "string" }, "example": "m-1001" } ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "caption": { "type": "string", "example": "Profile photo" },
+                  "image": { "type": "string", "format": "binary" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/members/login": {
+      "post": {
+        "tags": ["Members"],
+        "summary": "Log in",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": ["username"],
+                "properties": { "username": { "type": "string" }, "remember": { "type": "boolean", "default": false } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Health check",
+        "parameters": [ { "name": "session", "in": "cookie", "schema": { "type": "string" } } ]
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "BookId": { "name": "bookId", "in": "path", "required": true, "schema": { "type": "string", "example": "bk-42" } }
+    },
+    "schemas": {
+      "Author": { "type": "object", "properties": { "name": { "type": "string" }, "born": { "type": "string", "format": "date" } } },
+      "NewBook": {
+        "type": "object",
+        "required": ["title"],
+        "properties": {
+          "id": { "type": "string", "readOnly": true },
+          "title": { "type": "string", "example": "The Quiet Harbour" },
+          "pages": { "type": "integer" },
+          "available": { "type": "boolean" },
+          "genre": { "type": "string", "enum": ["fiction", "science"] },
+          "authors": { "type": "array", "items": { "$ref": "#/components/schemas/Author" } }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": { "type": "http", "scheme": "bearer" },
+      "apiKeyHeader": { "type": "apiKey", "in": "header", "name": "X-Library-Key" }
+    }
+  }
+}

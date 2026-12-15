@@ -45,5 +45,17 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>DevFriend uses the camera only when you scan a QR/barcode, capture text for OCR or run the camera hardware test.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>DevFriend uses the microphone only during the microphone hardware test. Recordings are discarded unless you save them.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>DevFriend shows your actual position and records a route only when you ask it to in Location Lab.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>DevFriend opens screenshots and images you choose for inspection, comparison and image tools.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>DevFriend sends API requests and diagnostics to hosts on your local network when you ask it to.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>

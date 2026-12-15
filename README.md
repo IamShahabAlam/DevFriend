@@ -1,185 +1,107 @@
 # DevFriend
 
-Flutter + GetX app. Its architecture comes from the `starter_proj_getx` baseline, which was itself taken from a production app.
+DevFriend is an everyday development and testing companion for Android and iOS phones. It is one local-first app with six tool labs:
+
+| Module | What it does |
+|---|---|
+| **Network Lab** | Speed test, network monitor and saved profiles. On Android it also simulates network conditions per app through a local VPN: bandwidth caps, latency, jitter, loss, offline, intermittent, and domain or DNS failure. |
+| **Location Lab** | Mock GPS (static and route playback, Android), route simulator, geofence tester, saved places and routes, GPX/KML import and export. |
+| **Device Lab** | Device overview with a source label on every value, developer settings shortcuts, hardware tests, apps and permissions, shareable diagnostic report. |
+| **API Lab** | A mobile HTTP client compatible with Postman. Imports Postman v2.0/v2.1, cURL and OpenAPI/Swagger. Has environments, variables, auth (including OAuth 2.0 with PKCE), a response viewer, collection runner, history, response comparison, native assertions and sandboxed scripts. |
+| **UI Inspector** | Floating toolbox over other apps on Android (ruler, grid, colour picker, magnifier). Screenshot tools on both platforms: measure, sample colours, reference overlay, contrast checker, compare, annotate. |
+| **Dev Toolkit** | 19 offline-first utilities: JSON, Base64, URL, regex, diff, QR, barcode, JWT, UUID, hashing, time zones, calculators, unit converter, ping, DNS, TLS, image tools, OCR and snippets. |
+
+There is no backend, account or telemetry. Data stays on the device, in Hive (encrypted boxes for sensitive data) and in the OS secure storage. The app contacts the network only when you run something that needs it, and tells you which host it will contact.
+
+## Requirements
 
 | | |
 |---|---|
-| Flutter / Dart | 3.38.x (stable) / ^3.10.7 |
-| State, routing, DI | GetX |
-| HTTP | `http`, wrapped by `APIProvider` |
-| Local storage | SharedPreferences (via `CacheField` stores); Hive for the encrypted offline response cache |
-| Platforms | Android & iOS (portrait). Other platform folders are kept but not targeted. |
+| Flutter / Dart | 3.38.x stable / ^3.10.7 |
+| Android | minSdk 29 (Android 10), target and compile SDK 36, NDK (CMake 3.22.1) for the network engine |
+| iOS | 16.0+ (building needs macOS and Xcode) |
 
 ## Getting started
 
 ```bash
 flutter pub get
-flutter analyze        # must stay at "No issues found!"
-flutter test           # unit + app smoke tests
-flutter run
+flutter analyze        # must report "No issues found!"
+flutter test           # unit, widget and integration-style tests
+flutter run            # Android device or emulator, or iOS on macOS
 ```
 
-Before the first real API call, fill in:
-
-1. `lib/app/config/app_client_config.dart`: `baseUrl` (and `stageBaseUrl` if there is one).
-2. `lib/data/providers/api_endpoints.dart`: at least `loginUrl` / `logoutUrl`.
-3. `LoginController.login()`: map the backend's login response (token / userId / profile keys).
-4. `ApiUtility.requestHeaders()`: the backend's auth header names.
-5. `assets/images/app_logo.png`: the project logo.
-
-Versioning: bump `version:` in `pubspec.yaml` and keep `AppStrings.kappVersionWithDate` / `kappBuildNumber` in sync.
-Put `beta` or `stage` in `kappVersionWithDate` to show the corner banner.
+The first Android build compiles the native network engine (hev-socks5-tunnel) for arm64-v8a, armeabi-v7a and x86_64, which takes a few minutes.
 
 ## Architecture
 
-```
+```text
 lib/
-├── main.dart                     # awaits InitBindings, sets ErrorWidget.builder, runs GetMaterialApp
-├── app/
-│   ├── config/                   # app-wide constants: strings, client config (URLs), cache keys, assets,
-│   │                             # colors / color schemes / text styles / paddings / radius / shadows,
-│   │                             # app_size_config (responsive helpers w, h, .ph/.pw, .sp), response-cache config
-│   ├── service/
-│   │   ├── getx_service/         # long-lived services
-│   │   │   ├── storage_service.dart        # SharedPreferences wrapper (StorageService.to)
-│   │   │   ├── network_service.dart        # connectivity listener (GetXNetworkManager.to)
-│   │   │   ├── response_cache_service.dart # encrypted offline GET cache (Hive)
-│   │   │   ├── theme_manager.dart          # light/dark ThemeData from a seed color
-│   │   │   ├── app_dev_mode_service.dart   # hidden Developer Mode: in-app API log, copy as cURL
-│   │   │   └── developer_mode_service.dart # detects Android developer options (for blocking)
-│   │   ├── service_handler/      # "stores": reactive state backed by prefs (CacheField)
-│   │   │   ├── user_store.dart   # profile, loginId, token, isLoggedIn
-│   │   │   ├── urls_store.dart   # runtime api url (falls back to AppClientConfig.baseUrl)
-│   │   │   └── theme_store.dart  # dark mode + theme color
-│   │   └── migration/            # prefs key migration helper
-│   └── utils/
-│       ├── api_utility/          # headers, status-code → message, cURL generators, controllersCatch
-│       ├── custom_functions/     # Dialogs (app_alerts), Functions, DateTimeFunctions, PickFiles, Logger
-│       ├── custom_widgets/       # reusable widgets (CommonText, CustomTextField, GradeBtn, CustomAppBar, …)
-│       ├── mixins/               # OfflineAware (refetch on reconnect)
-│       └── utils.dart            # asset path helpers
-├── data/
-│   ├── models/
-│   ├── providers/
-│   │   ├── api_provider.dart     # THE http layer: retry, failure classification, offline cache, dev logging
-│   │   ├── connection_provider.dart # internet / server reachability probes
-│   │   └── api_endpoints.dart    # endpoint paths grouped per module
-│   └── repositories/             # one repo per module, calls APIProvider, returns http.Response
-├── presentation/
-│   └── general/
-│       ├── init_bindings/        # app-wide DI (order matters!)
-│       ├── splash/               # routes to dashboard or login based on UserStore.isLoggedIn
-│       ├── auth_views/login/
-│       └── dashboard/            # home placeholder (theme toggle + logout)
-└── routes/
-    ├── app_pages.dart            # PageNames (route name constants)
-    └── app_routes.dart           # GetPage list
+  main.dart                 boots InitBindings, then GetMaterialApp (theme, routes)
+  app/
+    bindings/               InitBindings: Hive, stores, sessions, search, backup, native engines, module services
+    routes/                 PageNames (all route names) + appRoutes() (core + per-module GetPages)
+    registry/               ToolRegistry: modules, tools, keywords (search, favorites, quick actions)
+    stores/                 SettingsStore, ToolUsageStore (CacheField-backed)
+    backup/                 .devfriend.zip codec, planner (conflicts and id remapping), journaled restore
+    navigation.dart         AppNav, SearchService/SearchProvider
+    data_events.dart        "data changed" stream (restore, delete, reset) and the fileRef convention
+  core/
+    theme/                  design tokens (light/dark, module accents), Material 3 theme
+    storage/                HiveService (box names, AES key in secure storage), CacheField, SecureStore
+    platform/               capability vocabulary, native contracts, MethodChannel engines
+    sessions/               SessionManager: reconcile, Stop, Stop All
+    widgets/                shared Df* components (page, cards, banners, empty states, I/O helpers)
+    utils/                  Format, Ids (UUID v4), SafeZip
+  features/
+    shell, home, tools, favorites, sessions, settings
+    network_lab, location_lab, device_lab, api_lab, ui_inspector, dev_toolkit
+      <module>_routes.dart  GetPages + register<Module>Services()
+      logic/                pure Dart (parsers, maths, engines), unit-tested
+      data/                 repositories over Hive
+      *_view.dart           Controller + Binding + GetView
+android/app/src/main/kotlin/com/example/devfriend/
+  network/                  VpnService engine (packet pump, shaper, DNS, SOCKS5 relay, hev JNI)
+  location/                 mock-location foreground service and route playback
+  device/                   device information bridge
+  inspector/                overlay service and MediaProjection capture
+android/app/src/main/jni/   hev-socks5-tunnel (MIT) + CMake build
+ios/Runner/AppDelegate.swift  iOS device bridge
 ```
 
-**Data flow:** `View → Controller → Repository → APIProvider → http`.
-Views never call repositories. Repositories never touch the UI (APIProvider's toasts are the only exception).
+Layers: **View → Controller → repository / service / engine**. Views never call Hive, dio or platform channels directly.
 
-## Adding a feature (the pattern)
+**Native contracts.** The contracts are abstract Dart classes (`lib/core/platform/contracts/`). On Android they are implemented by Kotlin plugins over `devfriend/<module>` method and event channels. On iOS, simulation features use `Unsupported*` engines that report **Not supported** with a reason. Tests use fakes (`test/helpers/fake_engines.dart`).
 
-```
-lib/presentation/<module>/<feature>/
-    <feature>_controller.dart   // GetxController + <Feature>Binding at the bottom of the file
-    <feature>_view.dart         // GetView<FeatureController>
-    components/                 // widgets used only by this feature
-lib/data/repositories/<module>/<feature>_repo.dart
-lib/data/models/<module>/<model>.dart   // fromJson/toJson models
-```
+**Capabilities.** Every capability uses one vocabulary: Available, Setup required, Running, Limited, Not supported, Interrupted. The status comes from the engine, never from assumptions. Sessions (network, location, inspector) are owned by native services and reconciled on launch and resume. **Stop All** stops every session.
 
-1. Add the endpoint to `ApiEndPoint` (one private class per module, exposed through a static getter).
-2. Create the repo method: `APIProvider.instance.request(endpoint: ..., method: ..., bodyMap: ...)`.
-3. In the controller, call the repo and check `response.statusCode == 200`. Wrap the call in `try/catch` and call
-   `ApiUtility.controllersCatch(e, methodName: '...')` in the catch block.
-4. Add a `PageNames` constant and a `GetPage` (with its binding) in `app_routes.dart`.
-5. If the feature caches anything, add a key to `AppCache` and a `CacheField` to a store.
-   For a new store: register it in `InitBindings` and clear it in `AuthRepo.clearSession()`.
-6. Add tests: unit tests for pure logic, and extend `test/app_smoke_test.dart` if the feature changes startup or routing.
+### Adding a feature
 
-### Conventions
+1. Add a route constant to `PageNames`, and to `PageNames.all`.
+2. Build the screen in `lib/features/<module>/`: controller, binding and `GetView`. Put the logic in `logic/` with unit tests.
+3. Register the `GetPage` in `<module>_routes.dart`. Add a `ToolRegistry` entry if users should be able to find it in search.
+4. Persist data as JSON records (`id`, `schema`, timestamps) in a `Boxes` box through a repository. Keep secrets in `HiveService.to.secure` and store only the reference in the record.
+5. Add tests. `test/app/routes_test.dart` fails if a route isn't registered.
 
-- Strings shown to the user go in `AppStrings`. Asset names go in `AppAssets`. Never hard-code URLs.
-- Use `Logger.logs(...)` instead of `print`. It only logs in debug builds.
-- Handle back navigation with `PopScope`. `WillPopScope` is deprecated and breaks Android predictive back.
-- Check `context.mounted` before using a `BuildContext` after an `await`.
-- Every public function has explicit parameter and return types. The analyzer enforces this (`strict_top_level_inference`).
-- `CustomAppBar`: pass one button as `action`, or several as `actions` (each gets its own slot).
+## Data and privacy
 
-## Caching with `CacheField`
+- **Hive CE.** API data and snippets are AES-256 encrypted. The key is generated randomly and kept in Keychain/Keystore.
+- **Retention.** Recent tools 20, speed tests 100, colours 50, API history 200 or 30 days, runner summaries 20.
+- **Settings → Storage.** Shows usage by module, and lets you clear history, delete a module's data, or reset everything (running sessions are stopped first).
+- **Settings → Backup & restore.** Saves or restores a versioned `.devfriend.zip` with checksums. Secret values, cookies and keys are never included; sensitive scopes are opt-in. You choose Keep both, Replace or Skip for items that already exist, and an interrupted restore is rolled back.
+- **No cloud backup.** Cloud backup and device-transfer are disabled. There is no telemetry or crash upload.
 
-Each cached value is one line in a store. It keeps the SharedPreferences key and a reactive variable in sync:
+## Documentation
 
-```dart
-final token = CacheField<String>(AppCache.user.token, '');   // key, default
-
-token.value          // read (inside Obx() the widget rebuilds when it changes)
-token.save('abc')    // update the variable + the cache
-token.delete()       // remove from cache, back to the default
-```
-
-String, bool, int and `List<String>` are stored natively. A `Map` (or anything else) is stored as JSON.
-Rules: the default is never `null`, and a Map is replaced with `save({...old, 'k': v})`, never mutated in place.
-`test/cache_field_test.dart` has runnable examples.
-
-## APIProvider cheat sheet
-
-| `authHeaders` | Effect |
+| File | Contents |
 |---|---|
-| `null` (default) | `ApiUtility.requestHeaders()` (authenticated) |
-| `{}` | no headers |
-| `{...}` | exactly these headers |
+| `IMPLEMENTATION_PLAN.md` | Phases and definition of done |
+| `TECHNICAL_DECISIONS.md` | Architecture decisions and open approvals |
+| `FEATURE_COMPLETION_MATRIX.md` | Status of every spec feature ID |
+| `DEVELOPMENT_PROGRESS.md` | Progress log |
+| `TESTING_REPORT.md` | Test results, emulator checks, pending device tests |
+| `KNOWN_LIMITATIONS.md` | Platform limits and open items |
+| `CHANGELOG.md` | Release notes |
 
-The provider returns these artificial status codes, so controllers only ever need to check `statusCode`:
-`510` no network interface · `503` online but no internet · `523` server unreachable · `524` timeout · `511` unknown failure.
+## Third-party notices
 
-Only GET, PUT and DELETE are retried (twice, with backoff). POST is never retried, so a flaky connection can't create duplicate records.
-
-## Offline response cache (network-first)
-
-Successful GET responses can be saved (encrypted, in Hive) and shown when the network fails, so a screen
-shows the last data it received instead of an empty state. All settings live in `lib/app/config/app_response_cache_config.dart`:
-
-| Setting | Default | Meaning |
-|---|---|---|
-| `enableResponseCache` | `false` | Master switch. When `false`, nothing is cached and any old cache is wiped on start |
-| `maxCacheSizeBytes` | 20 MB | Least recently used entries are evicted beyond this |
-| `maxAge` | 7 days | Older entries are never shown and are wiped automatically |
-
-Opt in per request, in the repository: `cachePolicy: CachePolicy.networkFirst` (the default is `networkOnly`).
-There is one entry per endpoint per user, and it is returned only when the request params match exactly.
-Logout wipes the cache. To refresh a screen when the connection comes back, add `with OfflineAware` to its controller and implement `onReconnect()`.
-
-## Developer Mode
-
-On the login logo (wrapped in `DevGestureDetector`): **double-tap → swipe up → swipe right**.
-After that, failed requests (>300) open a log dialog with the method, URL, headers, payload and response,
-with Copy / Save / **Copy cURL**. A long press over 3s enables *core* mode, which logs every request.
-
-## Testing
-
-| File | Covers |
-|---|---|
-| `test/app_smoke_test.dart` | Boots the real app (InitBindings → Splash → Login/Dashboard), login form validation, no layout overflow |
-| `test/cache_field_test.dart` | `CacheField` persistence semantics |
-| `test/response_cache_test.dart` | Offline cache: params matching, expiry, LRU, encryption, logout wipe |
-| `test/widget_test.dart` | Pure helpers (`Functions`, `DateTimeFunctions`, `ApiUtility`, formatters) |
-
-Widget tests have no native plugins. The smoke test stubs the `connectivity_plus` channels and turns off
-`google_fonts` runtime fetching. Follow the same approach when a new plugin runs during startup.
-
-## Not included (add per project)
-
-- **Firebase / push notifications.** These need per-project `google-services.json` / `GoogleService-Info.plist` (`flutterfire configure`).
-  Add `firebase_core`, `firebase_messaging` and `flutter_local_notifications`, then initialize them in `main()` after `InitBindings`.
-- Printing/Bluetooth, camera, maps, webviews, charts: add them when the app needs them.
-
-## Before shipping to production
-
-- `AppHttpOverrides` (in `api_provider.dart`, set in `InitBindings`) **accepts every SSL certificate**.
-  Remove it, or restrict it to your own host, for production builds.
-- Replace the `com.example.devfriend` application id / bundle id (Android `build.gradle.kts`, iOS project) with the real one,
-  and set up release signing (the release build type currently signs with the debug keys).
-- `google_fonts` downloads Roboto Flex at runtime. To work offline on first launch, bundle the font files under `assets/` (google_fonts uses bundled files automatically).
+Bundled fonts: Inter and JetBrains Mono (SIL OFL 1.1). The Android network engine uses hev-socks5-tunnel (MIT) with lwIP (BSD) and hev-task-system (MIT). Dart packages are listed in `pubspec.yaml`. All licences are shown in **Settings → Licences**.

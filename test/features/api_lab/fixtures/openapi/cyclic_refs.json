@@ -1,0 +1,40 @@
+{
+  "openapi": "3.0.0",
+  "info": { "title": "Tree API", "version": "1" },
+  "servers": [ { "url": "https://tree.example.test" } ],
+  "paths": {
+    "/nodes": {
+      "post": {
+        "summary": "Create node",
+        "requestBody": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Node" } } } }
+      }
+    },
+    "/loop": {
+      "post": {
+        "summary": "Loop",
+        "requestBody": { "$ref": "#/components/requestBodies/A" }
+      }
+    },
+    "/remote": {
+      "post": {
+        "summary": "Remote",
+        "requestBody": { "content": { "application/json": { "schema": { "$ref": "https://schemas.example.test/thing.json" } } } }
+      }
+    }
+  },
+  "components": {
+    "requestBodies": {
+      "A": { "$ref": "#/components/requestBodies/B" },
+      "B": { "$ref": "#/components/requestBodies/A" }
+    },
+    "schemas": {
+      "Node": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "children": { "type": "array", "items": { "$ref": "#/components/schemas/Node" } }
+        }
+      }
+    }
+  }
+}

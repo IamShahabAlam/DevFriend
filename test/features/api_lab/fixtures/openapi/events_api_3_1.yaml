@@ -1,0 +1,58 @@
+openapi: 3.1.0
+info:
+  title: Harbour Events API
+  version: "1.0"
+servers:
+  - url: https://events.example.test/api/
+security:
+  - oauthCC: [events.read]
+webhooks:
+  newEvent:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object }
+paths:
+  /events:
+    get:
+      tags: [Events]
+      operationId: searchEvents
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema: { type: [string, "null"], format: date-time }
+          examples:
+            sample: { value: "2025-03-01T00:00:00Z" }
+    post:
+      tags: [Events]
+      summary: Create event
+      requestBody:
+        content:
+          application/json:
+            examples:
+              concert:
+                value: { name: Harbour concert, capacity: 300 }
+          application/xml:
+            schema: { type: object }
+  /events/{id}/notes:
+    post:
+      tags: [Notes]
+      summary: Add note (text)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          text/plain:
+            example: "Bring ear protection!"
+components:
+  securitySchemes:
+    oauthCC:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: https://auth.example.test/oauth/token
+          scopes:
+            events.read: Read events
+            events.write: Write events
