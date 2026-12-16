@@ -10,7 +10,10 @@ import '../../core/widgets/df_io.dart';
 import '../../core/widgets/df_page.dart';
 import 'data/api_workspace.dart';
 import 'logic/model.dart';
+import 'postman_view.dart';
+import 'service/postman_service.dart';
 import 'widgets/api_widgets.dart';
+import 'widgets/postman_widgets.dart';
 
 /// API-S01 Collections home.
 class ApiHomeController extends GetxController {
@@ -20,6 +23,7 @@ class ApiHomeController extends GetxController {
   void onInit() {
     super.onInit();
     ws.ensureLoaded();
+    PostmanService.to.restore();
   }
 
   Future<void> createCollection(BuildContext context) async {
@@ -32,6 +36,20 @@ class ApiHomeController extends GetxController {
       Logger.logs('Create collection failed: $e');
       DfFeedback.toast('Could not create the collection', error: true);
     }
+  }
+
+  /// The Postman entry: import from file, or connect (then continue on the Postman screen).
+  Future<void> openPostman(BuildContext context) async {
+    final pm = PostmanService.to;
+    await pm.restore();
+    if (!context.mounted) return;
+    if (pm.connected) {
+      Get.toNamed<void>(PageNames.apiPostman);
+      return;
+    }
+    final o = await showPostmanSheet(context);
+    if (o == null) return;
+    Get.toNamed<void>(PageNames.apiPostman, arguments: {'select': o.needsSelection});
   }
 
   void openRequest(ApiRequest r) => Get.toNamed<void>(PageNames.apiRequest, arguments: {'requestId': r.id});
@@ -76,6 +94,12 @@ class ApiHomeView extends GetView<ApiHomeController> {
                   onPressed: () => Get.toNamed<void>(PageNames.apiImport),
                   icon: const Icon(Icons.file_download_rounded),
                   label: const Text('Import'),
+                ),
+                OutlinedButton.icon(
+                  key: const ValueKey('api-home-postman'),
+                  onPressed: () => controller.openPostman(context),
+                  icon: const Icon(Icons.cloud_sync_rounded),
+                  label: const Text('Postman'),
                 ),
                 FilledButton.icon(
                   key: const ValueKey('api-home-new'),
@@ -131,6 +155,16 @@ class ApiHomeView extends GetView<ApiHomeController> {
                   action: 'Import',
                   onAction: () => Get.toNamed<void>(PageNames.apiImport),
                 ),
+              ),
+            if (cols.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: OutlinedButton.icon(
+                  key: const ValueKey('api-empty-postman'),
+                  onPressed: () => controller.openPostman(context),
+                  icon: const Icon(Icons.cloud_sync_rounded),
+                  label: const Text('Postman: import files or connect'),
+                ),
               )
             else
               DfListGroup(children: [
@@ -138,7 +172,7 @@ class ApiHomeView extends GetView<ApiHomeController> {
                   DfTile(
                     key: ValueKey('api-col-${c.id}'),
                     title: c.name,
-                    subtitle: '${ws.requestCount(c.id)} requests · ${ws.folderCount(c.id)} folders',
+                    subtitle: '${ws.requestCount(c.id)} requests · ${ws.folderCount(c.id)} folders${c.cloud == null ? '' : ' · Postman: ${cloudStateOf(c.cloud).$1}'}',
                     icon: Icons.folder_special_rounded,
                     module: 'API',
                     onTap: () => Get.toNamed<void>(PageNames.apiCollection, arguments: {'collectionId': c.id}),
@@ -185,7 +219,7 @@ class RequestTile extends StatelessWidget {
         spacing: 8,
         runSpacing: 4,
         crossAxisAlignment: WrapCrossAlignment.center,
-        children: [MethodBadge(request.method), Text(request.name, style: context.tt.titleSmall)],
+        children: [MethodBadge(request.method), Text(request.name, style: context.tt.titleSmall), ?cloudAttentionChip(request)],
       ),
       subtitle: Text('$crumb\n${request.rawUrl.isEmpty ? 'No URL' : request.rawUrl}', style: context.tt.bodySmall, maxLines: 3, overflow: TextOverflow.ellipsis),
       trailing: trailing ?? (request.favorite ? Icon(Icons.star_rounded, color: context.df.warning, semanticLabel: 'Favorite') : null),

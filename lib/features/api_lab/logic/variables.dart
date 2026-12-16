@@ -1,6 +1,7 @@
 /// One variable resolver for preview and send (spec §9.5). Pure Dart.
 ///
-/// Precedence, lowest to highest: global < collection < environment < runner data < local.
+/// Precedence, lowest to highest: global < collection < environment < runner data < local. Within one scope a
+/// device-local value of a variable shared from Postman replaces only that scope's value of that key.
 /// `{{name}}` references are resolved recursively (max depth 10) with cycle detection. Missing, disabled,
 /// empty and secret-without-value are distinguished. Dynamic variables are generated once per
 /// [ResolutionContext] (one request resolution), not on display refresh.
@@ -23,11 +24,17 @@ String varScopeLabel(VarScope s) => switch (s) {
 
 /// One candidate value of a variable in one scope.
 class VarValue {
-  const VarValue(this.value, {this.enabled = true, this.secret = false, this.secretMissing = false});
+  const VarValue(this.value, {this.enabled = true, this.secret = false, this.secretMissing = false, this.noValue = false, this.local = false});
   final String value;
   final bool enabled;
   final bool secret;
   final bool secretMissing;
+
+  /// The source has a null or absent value and no local value is set: never resolved as an empty string.
+  final bool noValue;
+
+  /// The value is this device's local value for the key (the shared value underneath is unchanged).
+  final bool local;
 }
 
 /// Status of one `{{name}}` reference.
@@ -46,6 +53,9 @@ enum VarStatus {
   /// A secret entry without a stored value.
   secretMissing,
 
+  /// Defined with a null or absent value (e.g. a Postman vault or desktop-only value) and no local value.
+  noValue,
+
   /// Part of a reference cycle.
   cycle,
 
@@ -59,7 +69,7 @@ enum VarStatus {
   dynamic,
 }
 
-bool varStatusBlocks(VarStatus s) => const {VarStatus.missing, VarStatus.disabled, VarStatus.secretMissing, VarStatus.cycle, VarStatus.tooDeep, VarStatus.unsupportedDynamic}.contains(s);
+bool varStatusBlocks(VarStatus s) => const {VarStatus.missing, VarStatus.disabled, VarStatus.secretMissing, VarStatus.noValue, VarStatus.cycle, VarStatus.tooDeep, VarStatus.unsupportedDynamic}.contains(s);
 
 String varStatusLabel(VarStatus s) => switch (s) {
       VarStatus.resolved => 'Resolved',
@@ -67,6 +77,7 @@ String varStatusLabel(VarStatus s) => switch (s) {
       VarStatus.missing => 'Missing',
       VarStatus.disabled => 'Disabled',
       VarStatus.secretMissing => 'Secret value missing',
+      VarStatus.noValue => 'No value (set a local value)',
       VarStatus.cycle => 'Reference cycle',
       VarStatus.tooDeep => 'Nested too deep',
       VarStatus.unsupportedDynamic => 'Unsupported dynamic variable',
@@ -74,11 +85,14 @@ String varStatusLabel(VarStatus s) => switch (s) {
     };
 
 class VarUse {
-  const VarUse({required this.name, required this.status, this.scope, this.secret = false, this.value});
+  const VarUse({required this.name, required this.status, this.scope, this.secret = false, this.value, this.local = false});
   final String name;
   final VarStatus status;
   final VarScope? scope;
   final bool secret;
+
+  /// Resolved from this device's local value of the scope's key.
+  final bool local;
 
   /// The resolved value (never shown unmasked for secrets).
   final String? value;
@@ -136,7 +150,7 @@ class ResolutionContext {
   /// Plain string views of the enabled values (for the script runtime).
   Map<String, String> plain(VarScope s) => {
         for (final e in scopes[s]!.entries)
-          if (e.value.enabled && !e.value.secretMissing) e.key: e.value.value,
+          if (e.value.enabled && !e.value.secretMissing && !e.value.noValue) e.key: e.value.value,
       };
 }
 
@@ -147,7 +161,10 @@ Map<String, VarValue> entriesToScope(List<VariableEntry> entries) {
     final existing = out[e.key];
     // An enabled entry beats a disabled one regardless of order; among enabled entries the last wins.
     if (existing != null && existing.enabled && !e.enabled) continue;
-    out[e.key] = VarValue(e.value, enabled: e.enabled, secret: e.secret, secretMissing: e.secret && e.secretMissing);
+    final local = e.localValue;
+    out[e.key] = local != null
+        ? VarValue(local, enabled: e.enabled, secret: e.secret, local: true)
+        : VarValue(e.value, enabled: e.enabled, secret: e.secret, secretMissing: e.secret && e.secretMissing, noValue: !(e.secret && e.secretMissing) && ValueKind.hasNoValue(e.valueKind));
   }
   return out;
 }
@@ -227,8 +244,12 @@ class VariableResolver {
         sink.add(VarUse(name: name, status: VarStatus.secretMissing, scope: scope, secret: true));
         return m.group(0)!;
       }
+      if (value.noValue) {
+        sink.add(VarUse(name: name, status: VarStatus.noValue, scope: scope, secret: value.secret));
+        return m.group(0)!;
+      }
       final nested = value.value.contains('{{') ? _resolve(value.value, depth + 1, [...stack, name], sink) : value.value;
-      sink.add(VarUse(name: name, status: nested.isEmpty ? VarStatus.empty : VarStatus.resolved, scope: scope, secret: value.secret, value: nested));
+      sink.add(VarUse(name: name, status: nested.isEmpty ? VarStatus.empty : VarStatus.resolved, scope: scope, secret: value.secret, value: nested, local: value.local));
       return nested;
     });
   }

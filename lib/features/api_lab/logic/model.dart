@@ -339,6 +339,21 @@ bool isPureReference(String v) => _pureRefRe.hasMatch(v);
 // ─────────────────────────────────────────────────────────────────────────────
 // Variables
 
+/// How a source wrote a variable value. `"001"`, `"false"`, `""`, a JSON `null` and an absent value stay
+/// distinct: [string] keeps the text verbatim, [number]/[boolean]/[json] keep the literal for round trips,
+/// [nullValue] and [missing] never resolve to an empty string.
+class ValueKind {
+  ValueKind._();
+  static const string = 'string';
+  static const number = 'number';
+  static const boolean = 'boolean';
+  static const json = 'json';
+  static const nullValue = 'null';
+  static const missing = 'missing';
+
+  static bool hasNoValue(String kind) => kind == nullValue || kind == missing;
+}
+
 /// A variable in an environment, globals or collection (spec §4.2 VariableEntry).
 class VariableEntry {
   VariableEntry({
@@ -352,9 +367,31 @@ class VariableEntry {
     this.secretMissing = false,
     this.type,
     this.description,
+    this.valueKind = ValueKind.string,
+    this.localValue,
+    this.localRef,
+    this.localHint,
     Map<String, dynamic>? extra,
   })  : id = id ?? Ids.uuid(),
         extra = extra ?? {};
+
+  /// See [ValueKind]. Only non-string kinds are persisted.
+  String valueKind;
+
+  /// Device-only value of a variable shared from Postman (narrowest value of its own scope and key). Held in
+  /// memory; persisted only in secure storage under [localRef]. Never uploaded, never replaced by a refresh.
+  String? localValue;
+  String? localRef;
+  String? localHint;
+
+  /// Set to remove the stored local value on the next persist (a null [localValue] alone never deletes it,
+  /// because records read without hydration also have a null [localValue]).
+  bool localCleared = false;
+
+  bool get hasLocalValue => localValue != null || localRef != null;
+
+  /// The shared value has no usable text (JSON null, absent, or a secret that cloud sync cannot return).
+  bool get sharedValueUnavailable => ValueKind.hasNoValue(valueKind) || (secret && secretMissing);
 
   String id;
   String key;
@@ -386,6 +423,10 @@ class VariableEntry {
         if (secretMissing && !includeSecrets) 'secretMissing': true,
         if (type != null) 'type': type,
         if (description != null) 'description': description,
+        if (valueKind != ValueKind.string) 'valueKind': valueKind,
+        if (localRef != null) 'localRef': localRef,
+        if (localHint != null) 'localHint': localHint,
+        if (includeSecrets && localValue != null) 'localValue': localValue,
         if (extra.isNotEmpty) 'extra': extra,
       };
 
@@ -402,13 +443,18 @@ class VariableEntry {
       secretMissing: boolOf(m['secretMissing']),
       type: strOrNull(m['type']),
       description: strOrNull(m['description']),
+      valueKind: str(m['valueKind'], ValueKind.string),
+      localValue: strOrNull(m['localValue']),
+      localRef: strOrNull(m['localRef']),
+      localHint: strOrNull(m['localHint']),
       extra: jsonMap(m['extra']),
     );
   }
 
   VariableEntry copy() => VariableEntry.fromJson(toJson(includeSecrets: true))
     ..secretMissing = secretMissing
-    ..secretRef = secretRef;
+    ..secretRef = secretRef
+    ..localCleared = localCleared;
 
   static List<VariableEntry> listFrom(dynamic v) => [for (final x in jsonList(v)) VariableEntry.fromJson(x)];
 }
@@ -631,6 +677,134 @@ List<KvRow> syncPathVars(String base, List<KvRow> existing) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Cloud link
+
+/// Sync state of a cloud-linked record as last verified (local edits are detected separately by comparing
+/// the record's fingerprint with [CloudLink.baseHash]).
+class CloudState {
+  CloudState._();
+  static const synced = 'synced';
+
+  /// Changed in Postman and on this phone since the last verified copy: nothing is overwritten.
+  static const conflict = 'conflict';
+
+  /// No longer in a complete remote listing. The local copy is kept.
+  static const remoteDeleted = 'remoteDeleted';
+}
+
+/// Link between a local record and one Postman resource. Created only from an authenticated cloud response
+/// for the same account and workspace, never inferred from a name or an id inside an imported file.
+class CloudLink {
+  CloudLink({
+    required this.accountId,
+    required this.workspaceId,
+    required this.kind,
+    required this.remoteId,
+    this.region = 'us',
+    this.collectionRemoteId,
+    this.parentRemoteId,
+    this.remoteUpdatedAt,
+    this.remoteHash,
+    this.baseHash,
+    this.localHash,
+    this.state = CloudState.synced,
+    this.pendingRemoteHash,
+    String? linkedAt,
+    String? verifiedAt,
+  })  : linkedAt = linkedAt ?? nowIso(),
+        verifiedAt = verifiedAt ?? nowIso();
+
+  static const source = 'postman';
+
+  /// Postman user id of the account the resource was read with.
+  String accountId;
+  String workspaceId;
+
+  /// `collection`, `folder`, `request`, `environment` or `globals`.
+  String kind;
+
+  /// Postman id (`globals`: the workspace id).
+  String remoteId;
+  String region;
+  String? collectionRemoteId;
+
+  /// Remote id of the containing folder (null = collection root).
+  String? parentRemoteId;
+  String? remoteUpdatedAt;
+
+  /// Fingerprint of the last verified remote content.
+  String? remoteHash;
+
+  /// Fingerprint of the local record when it last matched the remote content.
+  String? baseHash;
+
+  /// Fingerprint of the current local record, refreshed on every local save (secrets included, so it is
+  /// computed where they are in memory). Differs from [baseHash] when there are unpublished local changes.
+  String? localHash;
+  String state;
+
+  /// Fingerprint of a remote version that arrived while the local copy had changes.
+  String? pendingRemoteHash;
+  String linkedAt;
+  String verifiedAt;
+
+  Map<String, dynamic> toJson() => {
+        'source': source,
+        'accountId': accountId,
+        'workspaceId': workspaceId,
+        'kind': kind,
+        'remoteId': remoteId,
+        'region': region,
+        'collectionRemoteId': ?collectionRemoteId,
+        'parentRemoteId': ?parentRemoteId,
+        'remoteUpdatedAt': ?remoteUpdatedAt,
+        'remoteHash': ?remoteHash,
+        'baseHash': ?baseHash,
+        'localHash': ?localHash,
+        'state': state,
+        'pendingRemoteHash': ?pendingRemoteHash,
+        'linkedAt': linkedAt,
+        'verifiedAt': verifiedAt,
+      };
+
+  static CloudLink? fromJsonOrNull(dynamic j) {
+    if (j is! Map) return null;
+    final m = jsonMap(j);
+    if (str(m['remoteId']).isEmpty || str(m['accountId']).isEmpty) return null;
+    return _fromMap(m);
+  }
+
+  static CloudLink _fromMap(Map<String, dynamic> m) {
+    return CloudLink(
+      accountId: str(m['accountId']),
+      workspaceId: str(m['workspaceId']),
+      kind: str(m['kind']),
+      remoteId: str(m['remoteId']),
+      region: str(m['region'], 'us'),
+      collectionRemoteId: strOrNull(m['collectionRemoteId']),
+      parentRemoteId: strOrNull(m['parentRemoteId']),
+      remoteUpdatedAt: strOrNull(m['remoteUpdatedAt']),
+      remoteHash: strOrNull(m['remoteHash']),
+      baseHash: strOrNull(m['baseHash']),
+      localHash: strOrNull(m['localHash']),
+      state: str(m['state'], CloudState.synced),
+      pendingRemoteHash: strOrNull(m['pendingRemoteHash']),
+      linkedAt: strOrNull(m['linkedAt']),
+      verifiedAt: strOrNull(m['verifiedAt']),
+    );
+  }
+
+  /// Also copies a link still being created (no remote id yet).
+  CloudLink copy() => _fromMap(jsonMap(toJson()));
+
+  /// `accountId/workspaceId`: the isolation key of imported cloud data.
+  String get scopeKey => '$accountId/$workspaceId';
+
+  /// Unpublished local changes since the last verified copy.
+  bool get hasLocalChanges => localHash != null && baseHash != null && localHash != baseHash;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Request, folder, collection
 
 class ApiRequest {
@@ -656,6 +830,7 @@ class ApiRequest {
     this.favorite = false,
     this.sourceId,
     this.scriptsEnabled = false,
+    this.cloud,
     Map<String, dynamic>? itemExtra,
     Map<String, dynamic>? requestExtra,
     Map<String, dynamic>? urlExtra,
@@ -713,6 +888,9 @@ class ApiRequest {
 
   /// Script consent for a standalone request (collection requests use the collection's consent).
   bool scriptsEnabled;
+
+  /// Postman link (null = local only).
+  CloudLink? cloud;
   Map<String, dynamic> itemExtra;
   Map<String, dynamic> requestExtra;
   Map<String, dynamic> urlExtra;
@@ -756,6 +934,7 @@ class ApiRequest {
         if (favorite) 'favorite': true,
         if (sourceId != null) 'sourceId': sourceId,
         if (scriptsEnabled) 'scriptsEnabled': true,
+        if (cloud != null) 'cloud': cloud!.toJson(),
         if (itemExtra.isNotEmpty) 'itemExtra': itemExtra,
         if (requestExtra.isNotEmpty) 'requestExtra': requestExtra,
         if (urlExtra.isNotEmpty) 'urlExtra': urlExtra,
@@ -787,6 +966,7 @@ class ApiRequest {
       favorite: boolOf(m['favorite']),
       sourceId: strOrNull(m['sourceId']),
       scriptsEnabled: boolOf(m['scriptsEnabled']),
+      cloud: CloudLink.fromJsonOrNull(m['cloud']),
       itemExtra: jsonMap(m['itemExtra']),
       requestExtra: jsonMap(m['requestExtra']),
       urlExtra: jsonMap(m['urlExtra']),
@@ -814,6 +994,7 @@ class ApiFolder {
     List<ApiEvent>? events,
     this.order = 0,
     this.sourceId,
+    this.cloud,
     Map<String, dynamic>? extra,
     String? createdAt,
     String? updatedAt,
@@ -836,6 +1017,7 @@ class ApiFolder {
   List<ApiEvent> events;
   double order;
   String? sourceId;
+  CloudLink? cloud;
   Map<String, dynamic> extra;
   String createdAt;
   String updatedAt;
@@ -852,6 +1034,7 @@ class ApiFolder {
         if (events.isNotEmpty) 'events': [for (final e in events) e.toJson()],
         'order': order,
         if (sourceId != null) 'sourceId': sourceId,
+        if (cloud != null) 'cloud': cloud!.toJson(),
         if (extra.isNotEmpty) 'extra': extra,
         'createdAt': createdAt,
         'updatedAt': updatedAt,
@@ -869,6 +1052,7 @@ class ApiFolder {
       events: ApiEvent.listFrom(m['events']),
       order: numOf(m['order']),
       sourceId: strOrNull(m['sourceId']),
+      cloud: CloudLink.fromJsonOrNull(m['cloud']),
       extra: jsonMap(m['extra']),
       createdAt: strOrNull(m['createdAt']),
       updatedAt: strOrNull(m['updatedAt']),
@@ -894,6 +1078,7 @@ class ApiCollection {
     this.sourceFormat = 'native',
     this.sourceId,
     this.contentHash,
+    this.cloud,
     Map<String, dynamic>? infoExtra,
     Map<String, dynamic>? extra,
     String? createdAt,
@@ -925,6 +1110,9 @@ class ApiCollection {
   /// Hash of the imported source content (duplicate detection).
   String? contentHash;
 
+  /// Postman link (null = local or file import).
+  CloudLink? cloud;
+
   /// Unknown `info` fields and top-level fields from the source, preserved for export.
   Map<String, dynamic> infoExtra;
   Map<String, dynamic> extra;
@@ -944,6 +1132,7 @@ class ApiCollection {
         'sourceFormat': sourceFormat,
         if (sourceId != null) 'sourceId': sourceId,
         if (contentHash != null) 'contentHash': contentHash,
+        if (cloud != null) 'cloud': cloud!.toJson(),
         if (infoExtra.isNotEmpty) 'infoExtra': infoExtra,
         if (extra.isNotEmpty) 'extra': extra,
         'createdAt': createdAt,
@@ -963,6 +1152,7 @@ class ApiCollection {
       sourceFormat: str(m['sourceFormat'], 'native'),
       sourceId: strOrNull(m['sourceId']),
       contentHash: strOrNull(m['contentHash']),
+      cloud: CloudLink.fromJsonOrNull(m['cloud']),
       infoExtra: jsonMap(m['infoExtra']),
       extra: jsonMap(m['extra']),
       createdAt: strOrNull(m['createdAt']),
@@ -980,7 +1170,7 @@ class ApiCollection {
 
 /// An environment or the workspace globals (`kind` = `environment` | `globals`).
 class ApiEnvironment {
-  ApiEnvironment({String? id, this.name = 'New environment', List<VariableEntry>? variables, this.kind = 'environment', this.sourceId, this.contentHash, Map<String, dynamic>? extra, String? createdAt, String? updatedAt})
+  ApiEnvironment({String? id, this.name = 'New environment', List<VariableEntry>? variables, this.kind = 'environment', this.sourceId, this.contentHash, this.cloud, Map<String, dynamic>? extra, String? createdAt, String? updatedAt})
       : id = id ?? Ids.uuid(),
         variables = variables ?? [],
         extra = extra ?? {},
@@ -993,6 +1183,9 @@ class ApiEnvironment {
   String kind;
   String? sourceId;
   String? contentHash;
+
+  /// Postman link (null = local or file import).
+  CloudLink? cloud;
   Map<String, dynamic> extra;
   String createdAt;
   String updatedAt;
@@ -1007,6 +1200,7 @@ class ApiEnvironment {
         'variables': [for (final v in variables) v.toJson(includeSecrets: includeSecrets)],
         if (sourceId != null) 'sourceId': sourceId,
         if (contentHash != null) 'contentHash': contentHash,
+        if (cloud != null) 'cloud': cloud!.toJson(),
         if (extra.isNotEmpty) 'extra': extra,
         'createdAt': createdAt,
         'updatedAt': updatedAt,
@@ -1021,6 +1215,7 @@ class ApiEnvironment {
       kind: str(m['kind'], 'environment'),
       sourceId: strOrNull(m['sourceId']),
       contentHash: strOrNull(m['contentHash']),
+      cloud: CloudLink.fromJsonOrNull(m['cloud']),
       extra: jsonMap(m['extra']),
       createdAt: strOrNull(m['createdAt']),
       updatedAt: strOrNull(m['updatedAt']),

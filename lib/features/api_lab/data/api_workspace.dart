@@ -15,7 +15,27 @@ import '../engine/oauth2.dart';
 import '../logic/import_sources.dart';
 import '../logic/import_types.dart';
 import '../logic/model.dart';
+import '../logic/postman_cloud.dart';
 import 'api_secrets.dart';
+
+/// Counts of the cached Postman records of one account (for the Disconnect choice).
+class CloudCacheStats {
+  const CloudCacheStats({this.collections = 0, this.requests = 0, this.environments = 0, this.locallyChanged = 0});
+  final int collections;
+  final int requests;
+  final int environments;
+
+  /// Records with changes made on this phone that were not saved to Postman.
+  final int locallyChanged;
+  bool get isEmpty => collections == 0 && requests == 0 && environments == 0;
+}
+
+/// What a refresh did to one linked collection.
+class CloudApplyResult {
+  CloudApplyResult(this.merge, this.collectionId);
+  final CollectionMerge merge;
+  final String collectionId;
+}
 
 /// A search hit over the request index.
 class RequestHit {
@@ -100,14 +120,20 @@ class ApiWorkspace extends GetxService {
   late Box<dynamic> _envs;
   late Box<dynamic> _globals;
   late Box<dynamic> _drafts;
+  late Box<dynamic> _cloud;
 
   final Map<String, ApiCollection> _c = {};
   final Map<String, ApiFolder> _f = {};
   final Map<String, ApiRequest> _r = {};
   final Map<String, ApiEnvironment> _e = {};
   ApiEnvironment? _g;
+
+  /// Postman workspace globals by `accountId/workspaceId` (kept apart from the phone's own globals).
+  final Map<String, ApiEnvironment> _cg = {};
   Map<String, String>? _haystack;
 
+  /// Postman user id of the connected account ('' = none). Linked records of any other account are hidden.
+  late CacheField<String> cloudAccountId;
   late CacheField<String> activeEnvironmentId;
   late CacheField<List<String>> recentIds;
   late CacheField<bool> cookiesEnabled;
@@ -162,7 +188,9 @@ class ApiWorkspace extends GetxService {
       _envs = await hs.box(Boxes.apiEnvironments);
       _globals = await hs.box(Boxes.apiGlobals);
       _drafts = await hs.box(Boxes.apiDrafts);
+      _cloud = await hs.box(Boxes.apiPostman);
       await hs.box(Boxes.toolPreferences);
+      cloudAccountId = CacheField<String>('api.postman.activeUser', '', boxName: Boxes.toolPreferences);
       activeEnvironmentId = CacheField<String>('api.activeEnvironment', '', boxName: Boxes.toolPreferences);
       recentIds = CacheField<List<String>>('api.recentRequests', const [], boxName: Boxes.toolPreferences);
       cookiesEnabled = CacheField<bool>('api.cookieJarEnabled', false, boxName: Boxes.toolPreferences);
@@ -173,12 +201,16 @@ class ApiWorkspace extends GetxService {
       _r.clear();
       _e.clear();
       _g = null;
+      _cg.clear();
       _readAll(_collections, (m) => ApiCollection.fromJson(m), (x) => _c[x.id] = x);
       _readAll(_folders, (m) => ApiFolder.fromJson(m), (x) => _f[x.id] = x);
       _readAll(_requests, (m) => ApiRequest.fromJson(m), (x) => _r[x.id] = x);
       _readAll(_envs, (m) => ApiEnvironment.fromJson(m), (x) => _e[x.id] = x);
       _readAll(_globals, (m) => ApiEnvironment.fromJson(m), (x) => _g ??= x);
-      for (final env in [..._e.values, ?_g]) {
+      _readAll(_cloud, (m) => m['kind'] == 'globals' ? ApiEnvironment.fromJson(m) : null, (ApiEnvironment? x) {
+        if (x?.cloud != null) _cg[x!.cloud!.scopeKey] = x;
+      });
+      for (final env in [..._e.values, ?_g, ..._cg.values]) {
         await secrets.hydrateVariables(env.variables);
       }
       try {
@@ -222,7 +254,17 @@ class ApiWorkspace extends GetxService {
 
   // ───────────────────────────────────────────────────────── reading
 
-  List<ApiCollection> get collections => _c.values.toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  /// Linked records of another Postman account stay on the phone but are not shown while a different
+  /// account is connected (per-account isolation).
+  bool isVisible(CloudLink? link) {
+    if (link == null) return true;
+    final active = cloudAccountId.value;
+    return active.isEmpty || link.accountId == active;
+  }
+
+  bool _requestVisible(ApiRequest r) => isVisible(r.cloud) && isVisible(_c[r.collectionId]?.cloud);
+
+  List<ApiCollection> get collections => _c.values.where((c) => isVisible(c.cloud)).toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
   ApiCollection? collection(String? id) => id == null ? null : _c[id];
   ApiFolder? folder(String? id) => id == null ? null : _f[id];
   ApiRequest? request(String? id) => id == null ? null : _r[id];
@@ -290,6 +332,7 @@ class ApiWorkspace extends GetxService {
     final hits = <(int, ApiRequest)>[];
     for (final r in _r.values) {
       if (method != null && r.method != method) continue;
+      if (!_requestVisible(r)) continue;
       final h = hay[r.id] ?? '';
       if (!terms.every(h.contains)) continue;
       final name = r.name.toLowerCase();
@@ -303,19 +346,42 @@ class ApiWorkspace extends GetxService {
     return [for (final h in hits.take(limit)) RequestHit(h.$2, breadcrumb(h.$2))];
   }
 
-  List<ApiRequest> get favorites => _r.values.where((r) => r.favorite).toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  List<ApiRequest> get favorites => _r.values.where((r) => r.favorite && _requestVisible(r)).toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
-  List<ApiRequest> get recents => [for (final id in recentIds.value) ?_r[id]];
+  List<ApiRequest> get recents => [for (final id in recentIds.value) ?_r[id]].where(_requestVisible).toList();
 
   // ───────────────────────────────────────────────────────── environments
 
-  List<ApiEnvironment> get environments => _e.values.toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  List<ApiEnvironment> get environments => _e.values.where((e) => isVisible(e.cloud)).toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
-  ApiEnvironment? get activeEnvironment => _e[activeEnvironmentId.value];
+  ApiEnvironment? get activeEnvironment {
+    final e = _e[activeEnvironmentId.value];
+    return e != null && isVisible(e.cloud) ? e : null;
+  }
 
+  /// The phone's own globals (used by requests that are not linked to Postman).
   ApiEnvironment get globals => _g ??= ApiEnvironment(name: 'Globals', kind: 'globals');
 
-  ApiEnvironment? environment(String? id) => id == null ? null : _e[id];
+  /// Globals that apply to requests of [collection]: the Postman workspace globals for a linked collection
+  /// (so values of one workspace never leak into another), the phone's globals otherwise.
+  ApiEnvironment globalsFor(ApiCollection? collection) {
+    final link = collection?.cloud;
+    if (link == null) return globals;
+    return _cg.putIfAbsent(
+      link.scopeKey,
+      () => ApiEnvironment(name: 'Postman globals', kind: 'globals', cloud: CloudLink(accountId: link.accountId, workspaceId: link.workspaceId, region: link.region, kind: 'globals', remoteId: link.workspaceId)),
+    );
+  }
+
+  /// Postman workspace globals cached on this phone, visible ones only.
+  List<ApiEnvironment> get cloudGlobals => [
+        for (final g in _cg.values)
+          if (isVisible(g.cloud) && _cloud.containsKey(g.id)) g,
+      ];
+
+  ApiEnvironment? cloudGlobalsFor(String accountId, String workspaceId) => _cg['$accountId/$workspaceId'];
+
+  ApiEnvironment? environment(String? id) => id == null ? null : (_e[id] ?? _cg.values.where((g) => g.id == id).firstOrNull);
 
   Future<void> setActiveEnvironment(String? id) async {
     await activeEnvironmentId.save(id ?? '');
@@ -325,7 +391,10 @@ class ApiWorkspace extends GetxService {
   Future<void> saveEnvironment(ApiEnvironment env) async {
     env.updatedAt = nowIso();
     await secrets.persistVariables(env.variables);
-    if (env.isGlobals) {
+    if (env.isGlobals && env.cloud != null) {
+      _cg[env.cloud!.scopeKey] = env;
+      await _cloud.put(env.id, env.toJson());
+    } else if (env.isGlobals) {
       _g = env;
       await _globals.put(env.id, env.toJson());
     } else {
@@ -344,21 +413,66 @@ class ApiWorkspace extends GetxService {
     _touch();
   }
 
-  /// Applies committed script changes to a persistent scope (spec §9.8). Unset removes the entry.
+  /// Applies committed script changes to a persistent scope (spec §9.8). Unset removes the entry. In a
+  /// Postman-linked scope the shared values are never changed: scripts write this phone's local value.
   Future<void> applyVariableChanges(ApiEnvironment env, Map<String, String?> changes) async {
     if (changes.isEmpty) return;
+    _applyChanges(env.variables, changes, linked: env.cloud != null);
+    await saveEnvironment(env);
+  }
+
+  static void _applyChanges(List<VariableEntry> vars, Map<String, String?> changes, {required bool linked}) {
     for (final e in changes.entries) {
-      final idx = env.variables.lastIndexWhere((v) => v.key == e.key && v.enabled);
+      final idx = vars.lastIndexWhere((v) => v.key == e.key && v.enabled);
+      if (linked) {
+        if (e.value == null) {
+          if (idx >= 0) {
+            vars[idx]
+              ..localValue = null
+              ..localCleared = true;
+          }
+        } else if (idx >= 0) {
+          vars[idx]
+            ..localValue = e.value
+            ..localCleared = false;
+        } else {
+          vars.add(VariableEntry(key: e.key, value: '', valueKind: ValueKind.missing, localValue: e.value, extra: {'localOnly': true}));
+        }
+        continue;
+      }
       if (e.value == null) {
-        if (idx >= 0) env.variables.removeAt(idx);
+        if (idx >= 0) vars.removeAt(idx);
       } else if (idx >= 0) {
-        env.variables[idx]
+        vars[idx]
           ..value = e.value!
           ..secretMissing = false;
       } else {
-        env.variables.add(VariableEntry(key: e.key, value: e.value!));
+        vars.add(VariableEntry(key: e.key, value: e.value!));
       }
     }
+  }
+
+  /// Sets (or with null clears) this phone's own value of a variable of a Postman-linked scope. The shared
+  /// value stays as Postman has it; the local value applies only to this key of this scope.
+  Future<void> setLocalValue({String? environmentId, String? collectionId, required String variableId, String? value}) async {
+    void apply(List<VariableEntry> vars) {
+      final v = vars.where((x) => x.id == variableId).firstOrNull;
+      if (v == null) return;
+      v
+        ..localValue = value
+        ..localCleared = value == null;
+    }
+
+    if (collectionId != null) {
+      final copy = await hydratedCollection(collectionId);
+      if (copy == null) return;
+      apply(copy.variables);
+      await saveCollection(copy);
+      return;
+    }
+    final env = environment(environmentId);
+    if (env == null) return;
+    apply(env.variables);
     await saveEnvironment(env);
   }
 
@@ -367,18 +481,7 @@ class ApiWorkspace extends GetxService {
     if (c == null || changes.isEmpty) return;
     final copy = await hydratedCollection(collectionId);
     if (copy == null) return;
-    for (final e in changes.entries) {
-      final idx = copy.variables.lastIndexWhere((v) => v.key == e.key && v.enabled);
-      if (e.value == null) {
-        if (idx >= 0) copy.variables.removeAt(idx);
-      } else if (idx >= 0) {
-        copy.variables[idx]
-          ..value = e.value!
-          ..secretMissing = false;
-      } else {
-        copy.variables.add(VariableEntry(key: e.key, value: e.value!));
-      }
-    }
+    _applyChanges(copy.variables, changes, linked: copy.cloud != null);
     await saveCollection(copy);
   }
 
@@ -453,8 +556,10 @@ class ApiWorkspace extends GetxService {
     return c;
   }
 
+/// [c] must be hydrated (secrets in memory): a linked record's local fingerprint is taken here.
   Future<void> saveCollection(ApiCollection c) async {
     c.updatedAt = nowIso();
+    c.cloud?.localHash = collectionFingerprint(c);
     await secrets.persistAuth(c.auth);
     await secrets.persistVariables(c.variables);
     final stored = c.copy();
@@ -469,8 +574,10 @@ class ApiWorkspace extends GetxService {
     return f;
   }
 
+  /// [f] must be hydrated (see [saveCollection]).
   Future<void> saveFolder(ApiFolder f) async {
     f.updatedAt = nowIso();
+    f.cloud?.localHash = folderFingerprint(f);
     await secrets.persistAuth(f.auth);
     await _folders.put(f.id, f.toJson());
     _f[f.id] = ApiFolder.fromJson(f.toJson());
@@ -482,6 +589,8 @@ class ApiWorkspace extends GetxService {
   Future<ApiRequest> saveRequest(ApiRequest r) async {
     if (r.collectionId != null && !_r.containsKey(r.id)) r.order = _nextOrder(r.collectionId!, r.folderId);
     r.updatedAt = nowIso();
+    // [r] is hydrated at every call site, so its fingerprint matches what a Postman download would give.
+    r.cloud?.localHash = requestFingerprint(r);
     await secrets.persistAuth(r.auth);
     await _requests.put(r.id, r.toJson());
     _r[r.id] = ApiRequest.fromJson(r.toJson());
@@ -495,6 +604,7 @@ class ApiWorkspace extends GetxService {
     await secrets.deleteAuth(r.auth);
     await tokens.delete(id);
     await _requests.delete(id);
+    await _cloud.deleteAll([baselineKey(id), pendingKey(id)]);
   }
 
   Future<void> deleteRequest(String id) async {
@@ -546,6 +656,7 @@ class ApiWorkspace extends GetxService {
       ..id = Ids.uuid()
       ..name = '${src.name} copy'
       ..favorite = false
+      ..cloud = null
       ..createdAt = nowIso();
     copy.auth?.secretRefs.clear();
     copy.order = src.order + 0.5;
@@ -569,6 +680,7 @@ class ApiWorkspace extends GetxService {
       ..collectionId = collectionId
       ..parentId = parentId
       ..name = name
+      ..cloud = null
       ..order = order;
     nf.auth?.secretRefs.clear();
     await saveFolder(nf);
@@ -580,6 +692,7 @@ class ApiWorkspace extends GetxService {
           ..id = Ids.uuid()
           ..collectionId = collectionId
           ..folderId = nf.id
+          ..cloud = null
           ..favorite = false;
         r.auth?.secretRefs.clear();
         await secrets.persistAuth(r.auth);
@@ -596,10 +709,12 @@ class ApiWorkspace extends GetxService {
       ..id = Ids.uuid()
       ..name = '${src.name} copy'
       ..sourceId = null
-      ..contentHash = null;
+      ..contentHash = null
+      ..cloud = null;
     nc.auth?.secretRefs.clear();
     for (final v in nc.variables) {
       v.secretRef = null;
+      v.localRef = null; // the copy gets its own stored local values
     }
     await saveCollection(nc);
     for (final child in children(id, null)) {
@@ -609,6 +724,7 @@ class ApiWorkspace extends GetxService {
         final r = (await hydratedRequest(child.request!.id))!.copy()
           ..id = Ids.uuid()
           ..collectionId = nc.id
+          ..cloud = null
           ..favorite = false;
         r.auth?.secretRefs.clear();
         await secrets.persistAuth(r.auth);
@@ -694,13 +810,10 @@ class ApiWorkspace extends GetxService {
   }
 
   Future<void> renameFolder(String id, String name) async {
-    final f = _f[id];
+    final f = await hydratedFolder(id);
     if (f == null || name.trim().isEmpty) return;
-    f
-      ..name = name.trim()
-      ..updatedAt = nowIso();
-    await _folders.put(id, f.toJson());
-    _touch();
+    f.name = name.trim();
+    await saveFolder(f);
   }
 
   Future<void> setScriptsEnabled(String collectionId, bool enabled) async {
@@ -778,16 +891,315 @@ class ApiWorkspace extends GetxService {
     await _drafts.delete(draftId);
   }
 
+  // ───────────────────────────────────────────────────────── Postman links
+
+  static String baselineKey(String requestId) => 'baseline.$requestId';
+  static String pendingKey(String requestId) => 'pending.$requestId';
+
+  /// The last verified Postman copy of a linked request (stored without secret values).
+  ApiRequest? baselineOf(String requestId) => _aux(baselineKey(requestId));
+
+  /// The Postman version that arrived while the phone copy had changes (for the three-way review).
+  ApiRequest? pendingRemoteOf(String requestId) => _aux(pendingKey(requestId));
+
+  ApiRequest? _aux(String key) {
+    final raw = _cloud.get(key);
+    if (raw is! Map) return null;
+    try {
+      return ApiRequest.fromJson(jsonMap(raw)['request']);
+    } catch (e) {
+      Logger.logs('Corrupt Postman baseline $key skipped: $e');
+      return null;
+    }
+  }
+
+  Map<String, dynamic> _auxRecord(String key, String requestId, Map<String, dynamic> request) => {
+        'id': key,
+        'schema': apiRecordSchema,
+        'kind': key.startsWith('baseline.') ? 'baseline' : 'pending',
+        'requestId': requestId,
+        'request': request,
+        'createdAt': nowIso(),
+        'updatedAt': nowIso(),
+      };
+
+  /// Linked collection of [accountId] for the Postman collection [remoteId], if cached.
+  ApiCollection? linkedCollection(String accountId, String remoteId) => _c.values.where((c) => c.cloud != null && c.cloud!.accountId == accountId && c.cloud!.kind == 'collection' && c.cloud!.remoteId == remoteId).firstOrNull;
+
+  ApiEnvironment? linkedEnvironment(String accountId, String remoteId) => _e.values.where((e) => e.cloud != null && e.cloud!.accountId == accountId && e.cloud!.remoteId == remoteId).firstOrNull;
+
+  /// Linked collections and environments of one account and workspace.
+  List<ApiCollection> linkedCollections(String accountId, {String? workspaceId}) => [
+        for (final c in _c.values)
+          if (c.cloud != null && c.cloud!.accountId == accountId && (workspaceId == null || c.cloud!.workspaceId == workspaceId)) c,
+      ];
+
+  List<ApiEnvironment> linkedEnvironments(String accountId, {String? workspaceId}) => [
+        for (final e in _e.values)
+          if (e.cloud != null && e.cloud!.accountId == accountId && (workspaceId == null || e.cloud!.workspaceId == workspaceId)) e,
+      ];
+
+  /// Requests of a linked collection that need attention (conflicts, deleted in Postman, local changes).
+  List<ApiRequest> requestsWithState(String collectionId, bool Function(CloudLink) test) => [
+        for (final r in _r.values)
+          if (r.collectionId == collectionId && r.cloud != null && test(r.cloud!)) r,
+      ];
+
+  /// Merges a downloaded collection into its local copy (or creates it) and writes the result. The
+  /// collection record is written first so an interrupted refresh can be completed by the next one; every
+  /// record keeps its local id, so drafts, history and favorites stay attached.
+  Future<CloudApplyResult> applyCloudCollection(ImportedCollection remote, CloudLink link) async {
+    await ensureLoaded();
+    final existing = linkedCollection(link.accountId, link.remoteId);
+    final local = existing == null ? null : await hydratedCollection(existing.id);
+    final localFolders = [
+      for (final f in _f.values)
+        if (existing != null && f.collectionId == existing.id) f.copy(),
+    ];
+    final localRequests = [
+      for (final r in _r.values)
+        if (existing != null && r.collectionId == existing.id) r.copy(),
+    ];
+    final kept = Set<Object>.identity()
+      ..addAll(localFolders)
+      ..addAll(localRequests);
+    final m = mergeCloudCollection(remote: remote, collectionLink: link, local: local, localFolders: localFolders, localRequests: localRequests);
+
+    // The collection is either the downloaded one or the hydrated local copy, so writing its secrets is safe.
+    final c = m.collection;
+    await secrets.persistAuth(c.auth);
+    await secrets.persistVariables(c.variables);
+    await _collections.put(c.id, c.toJson());
+    _c[c.id] = ApiCollection.fromJson(c.toJson());
+
+    final folderBatch = <String, dynamic>{};
+    for (final f in m.folders) {
+      if (!kept.contains(f)) await secrets.persistAuth(f.auth);
+      folderBatch[f.id] = f.toJson();
+    }
+    if (folderBatch.isNotEmpty) await _folders.putAll(folderBatch);
+    for (final f in m.folders) {
+      _f[f.id] = ApiFolder.fromJson(f.toJson());
+    }
+
+    const chunk = 250;
+    for (var i = 0; i < m.requests.length; i += chunk) {
+      final batch = <String, dynamic>{};
+      for (final r in m.requests.skip(i).take(chunk)) {
+        if (!kept.contains(r)) await secrets.persistAuth(r.auth);
+        batch[r.id] = r.toJson();
+      }
+      await _requests.putAll(batch);
+      for (final r in m.requests.skip(i).take(chunk)) {
+        _r[r.id] = ApiRequest.fromJson(r.toJson());
+      }
+      await Future<void>.delayed(Duration.zero);
+    }
+    final aux = <String, dynamic>{
+      for (final e in m.baselines.entries) baselineKey(e.key): _auxRecord(baselineKey(e.key), e.key, e.value),
+      for (final e in m.pendingRemote.entries) pendingKey(e.key): _auxRecord(pendingKey(e.key), e.key, e.value),
+    };
+    if (aux.isNotEmpty) await _cloud.putAll(aux);
+    // A request that follows Postman again has no pending remote version any more.
+    final cleared = [for (final id in m.baselines.keys) pendingKey(id)];
+    if (cleared.isNotEmpty) await _cloud.deleteAll(cleared);
+    for (final ref in m.staleSecretRefs) {
+      try {
+        await secrets.store.delete(ref);
+      } catch (_) {}
+    }
+    _touch();
+    return CloudApplyResult(m, c.id);
+  }
+
+  /// Marks a linked collection (and its records) as removed from Postman or no longer readable. Nothing is
+  /// deleted: the phone copy stays usable.
+  Future<void> markCollectionRemoteDeleted(String collectionId) async {
+    final c = _c[collectionId];
+    if (c?.cloud == null || c!.cloud!.state == CloudState.remoteDeleted) return;
+    c.cloud!.state = CloudState.remoteDeleted;
+    await _collections.put(c.id, c.toJson());
+    _touch();
+  }
+
+  /// Refreshes a linked environment (or workspace globals) while keeping every local value.
+  Future<({ApiEnvironment env, bool created, bool changed})> applyCloudEnvironment(ApiEnvironment remote, CloudLink link) async {
+    await ensureLoaded();
+    final local = link.kind == 'globals' ? _cg[link.scopeKey] : linkedEnvironment(link.accountId, link.remoteId);
+    final storedGlobals = local != null && link.kind == 'globals' && _cloud.containsKey(local.id);
+    final created = local == null || (link.kind == 'globals' && !storedGlobals);
+    if (link.kind == 'globals') {
+      remote
+        ..kind = 'globals'
+        ..name = 'Postman globals';
+    }
+    final merged = mergeCloudEnvironment(remote: remote, link: link, local: local);
+    for (final ref in merged.staleRefs) {
+      try {
+        await secrets.store.delete(ref);
+      } catch (_) {}
+    }
+    await saveEnvironment(merged.env);
+    return (env: merged.env, created: created, changed: merged.changed || created);
+  }
+
+  Future<void> markEnvironmentRemoteDeleted(ApiEnvironment env) async {
+    if (env.cloud == null || env.cloud!.state == CloudState.remoteDeleted) return;
+    env.cloud!.state = CloudState.remoteDeleted;
+    await saveEnvironment(env);
+  }
+
+  /// Records the outcome of a verified save to Postman: the request, its link and its baseline change
+  /// together. [saved] is the hydrated local request; [verified] the copy read back from Postman. With
+  /// [inSync] false (Postman stored some fields differently) the phone copy shows as changed.
+  Future<ApiRequest> commitPublished({required ApiRequest saved, required CloudLink link, required ApiRequest verified, bool inSync = true}) async {
+    final rh = requestFingerprint(verified);
+    saved.cloud = link
+      ..remoteHash = rh
+      ..baseHash = rh
+      ..state = CloudState.synced
+      ..pendingRemoteHash = null
+      ..verifiedAt = nowIso();
+    if (saved.collectionId != null && !_r.containsKey(saved.id)) saved.order = _nextOrder(saved.collectionId!, saved.folderId);
+    saved.updatedAt = nowIso();
+    // What Postman now holds is the confirmed content, so the phone copy counts as synced with it.
+    saved.cloud!.localHash = inSync ? rh : requestFingerprint(saved);
+    await secrets.persistAuth(saved.auth);
+    final baseline = (verified.copy()..id = saved.id).toJson();
+    await _requests.put(saved.id, saved.toJson());
+    await _cloud.put(baselineKey(saved.id), _auxRecord(baselineKey(saved.id), saved.id, baseline));
+    await _cloud.delete(pendingKey(saved.id));
+    _r[saved.id] = ApiRequest.fromJson(saved.toJson());
+    _touch();
+    return saved;
+  }
+
+  /// Conflict resolution: the phone copy takes the Postman version (from the pending copy). Device-only
+  /// data and stored secrets are kept.
+  Future<bool> usePendingRemote(String requestId) async {
+    final pending = pendingRemoteOf(requestId);
+    final local = _r[requestId];
+    if (pending == null || local?.cloud == null) return false;
+    final merged = carryLocalRequestFields(pending, local!.copy())
+      ..collectionId = local.collectionId
+      ..folderId = local.folderId
+      ..order = local.order;
+    final rh = local.cloud!.pendingRemoteHash ?? requestFingerprint(merged);
+    merged.cloud = local.cloud!.copy()
+      ..remoteHash = rh
+      ..baseHash = rh
+      ..localHash = rh
+      ..state = CloudState.synced
+      ..pendingRemoteHash = null
+      ..verifiedAt = nowIso();
+    merged.updatedAt = nowIso();
+    // The pending copy is stored without secret values: the phone keeps its own stored secrets.
+    await secrets.hydrateAuth(merged.auth);
+    await secrets.persistAuth(merged.auth);
+    await _requests.put(merged.id, merged.toJson());
+    await _cloud.put(baselineKey(requestId), _auxRecord(baselineKey(requestId), requestId, pending.toJson()));
+    await _cloud.delete(pendingKey(requestId));
+    _r[merged.id] = ApiRequest.fromJson(merged.toJson());
+    _touch();
+    return true;
+  }
+
+  /// Conflict resolution: keeps the phone copy; the Postman version becomes the new base, so the phone
+  /// copy shows as changed and can be saved to Postman later with explicit confirmation.
+  Future<void> keepLocalCopy(String requestId) async {
+    final local = _r[requestId];
+    final l = local?.cloud;
+    if (local == null || l == null) return;
+    final pending = pendingRemoteOf(requestId);
+    if (l.pendingRemoteHash != null) {
+      l
+        ..remoteHash = l.pendingRemoteHash
+        ..baseHash = l.pendingRemoteHash;
+    }
+    l
+      ..state = CloudState.synced
+      ..pendingRemoteHash = null;
+    await _requests.put(local.id, local.toJson());
+    if (pending != null) await _cloud.put(baselineKey(requestId), _auxRecord(baselineKey(requestId), requestId, pending.toJson()));
+    await _cloud.delete(pendingKey(requestId));
+    _touch();
+  }
+
+  /// Records that Postman holds a different version than the one this phone last saw ([remote] is kept,
+  /// without secret values, for the three-way review).
+  Future<void> markRequestConflict(String requestId, ApiRequest remote, String remoteHash) async {
+    final r = _r[requestId];
+    if (r?.cloud == null) return;
+    r!.cloud!
+      ..state = CloudState.conflict
+      ..pendingRemoteHash = remoteHash
+      ..verifiedAt = nowIso();
+    await _requests.put(r.id, r.toJson());
+    await _cloud.put(pendingKey(requestId), _auxRecord(pendingKey(requestId), requestId, (remote.copy()..id = requestId).toJson()));
+    _touch();
+  }
+
+  Future<void> markRequestRemoteDeleted(String requestId) async {
+    final r = _r[requestId];
+    if (r?.cloud == null || r!.cloud!.state == CloudState.remoteDeleted) return;
+    r.cloud!.state = CloudState.remoteDeleted;
+    await _requests.put(r.id, r.toJson());
+    _touch();
+  }
+
+  /// Unlinks a request whose Postman copy was deleted: it becomes a phone-only request.
+  Future<void> unlinkRequest(String requestId) async {
+    final r = _r[requestId];
+    if (r == null) return;
+    r.cloud = null;
+    await _requests.put(r.id, r.toJson());
+    await _cloud.deleteAll([baselineKey(requestId), pendingKey(requestId)]);
+    _touch();
+  }
+
+  CloudCacheStats cloudCacheStats(String accountId) {
+    final cols = linkedCollections(accountId);
+    final ids = {for (final c in cols) c.id};
+    final reqs = _r.values.where((r) => ids.contains(r.collectionId)).toList();
+    final changed = reqs.where((r) => r.cloud != null && (r.cloud!.hasLocalChanges || r.cloud!.state == CloudState.conflict)).length + cols.where((c) => c.cloud!.hasLocalChanges).length;
+    final unlinked = reqs.where((r) => r.cloud == null).length;
+    return CloudCacheStats(collections: cols.length, requests: reqs.length, environments: linkedEnvironments(accountId).length + _cg.values.where((g) => g.cloud?.accountId == accountId && _cloud.containsKey(g.id)).length, locallyChanged: changed + unlinked);
+  }
+
+  /// Removes every cached record of one Postman account (and only that account), with their secrets.
+  Future<void> removeCloudData(String accountId) async {
+    await ensureLoaded();
+    for (final c in linkedCollections(accountId)) {
+      await deleteCollection(c.id);
+    }
+    for (final e in linkedEnvironments(accountId)) {
+      await deleteEnvironment(e.id);
+    }
+    for (final g in _cg.values.where((g) => g.cloud?.accountId == accountId).toList()) {
+      await secrets.deleteVariables(g.variables);
+      await _cloud.delete(g.id);
+      _cg.remove(g.cloud!.scopeKey);
+    }
+    _touch();
+  }
+
   // ───────────────────────────────────────────────────────── import
 
   /// Builds the plan with conflicts detected by retained source id and content hash (never by name alone).
+  /// Records linked to a Postman account are never matched: a file is not a cloud link. Identical content
+  /// defaults to Skip, so importing the same file twice creates no duplicates.
   List<ImportPlanItem> planImport(ImportBundle bundle) {
+    final localCols = _c.values.where((c) => c.cloud == null);
+    final localEnvs = _e.values.where((e) => e.cloud == null);
     final out = <ImportPlanItem>[];
     for (final s in bundle.items.where((s) => s.kind != SourceKind.skipped)) {
       final ic = s.collection;
       if (ic != null) {
-        final match = _c.values.where((c) => (ic.collection.sourceId != null && c.sourceId == ic.collection.sourceId) || (ic.collection.contentHash != null && c.contentHash == ic.collection.contentHash)).firstOrNull;
-        out.add(ImportPlanItem(s, conflictId: match?.id, conflictReason: match == null ? null : (match.contentHash == ic.collection.contentHash ? 'Identical to "${match.name}"' : 'Same source collection as "${match.name}"')));
+        final match = localCols.where((c) => (ic.collection.sourceId != null && c.sourceId == ic.collection.sourceId) || (ic.collection.contentHash != null && c.contentHash == ic.collection.contentHash)).firstOrNull;
+        final identical = match != null && ic.collection.contentHash != null && match.contentHash == ic.collection.contentHash;
+        final item = ImportPlanItem(s, conflictId: match?.id, conflictReason: match == null ? null : (identical ? 'Identical to "${match.name}"' : 'Same source collection as "${match.name}"'));
+        if (identical) item.choice = ConflictChoice.skip;
+        out.add(item);
         continue;
       }
       final ie = s.environment!;
@@ -797,8 +1209,11 @@ class ApiWorkspace extends GetxService {
         out.add(ImportPlanItem(s, conflictReason: clash == 0 ? null : '$clash global${clash == 1 ? '' : 's'} already exist'));
         continue;
       }
-      final match = _e.values.where((e) => (ie.environment.sourceId != null && e.sourceId == ie.environment.sourceId) || (ie.environment.contentHash != null && e.contentHash == ie.environment.contentHash)).firstOrNull;
-      out.add(ImportPlanItem(s, conflictId: match?.id, conflictReason: match == null ? null : 'Matches environment "${match.name}"'));
+      final match = localEnvs.where((e) => (ie.environment.sourceId != null && e.sourceId == ie.environment.sourceId) || (ie.environment.contentHash != null && e.contentHash == ie.environment.contentHash)).firstOrNull;
+      final identical = match != null && ie.environment.contentHash != null && match.contentHash == ie.environment.contentHash;
+      final item = ImportPlanItem(s, conflictId: match?.id, conflictReason: match == null ? null : (identical ? 'Identical to environment "${match.name}"' : 'Matches environment "${match.name}"'));
+      if (identical) item.choice = ConflictChoice.skip;
+      out.add(item);
     }
     return out;
   }

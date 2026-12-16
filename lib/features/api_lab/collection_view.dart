@@ -16,6 +16,7 @@ import 'logic/model.dart';
 import 'logic/postman.dart';
 import 'widgets/api_widgets.dart';
 import 'widgets/editors.dart';
+import 'widgets/postman_widgets.dart';
 import 'widgets/script_review.dart';
 
 /// API-S03 collection / folder browser with breadcrumb and a collapsible tree.
@@ -204,7 +205,51 @@ Future<void> editCollectionVariables(BuildContext context, String collectionId) 
   final ws = ApiWorkspace.to;
   final copy = await ws.hydratedCollection(collectionId);
   if (copy == null || !context.mounted) return;
+  if (copy.cloud != null) return _linkedVariablesSheet(context, collectionId);
   await _editorSheet(context, 'Collection variables', StatefulBuilder(builder: (c, set) => VariablesEditor(variables: copy.variables, onChanged: () {}, idPrefix: 'cv')), () => ws.saveCollection(copy));
+}
+
+/// Variables of a collection synced from Postman: shared values are shown, local values can be set.
+Future<void> _linkedVariablesSheet(BuildContext context, String collectionId) async {
+  final ws = ApiWorkspace.to;
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (c) => SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.9),
+        child: Obx(() {
+          ws.revision.value;
+          final col = ws.collection(collectionId);
+          return ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            children: [
+              Text('Collection variables', style: c.tt.titleMedium),
+              const SizedBox(height: 8),
+              const DfBanner('Shared values come from Postman. A local value overrides one on this phone only; nothing is uploaded.', tone: DfTone.info),
+              const SizedBox(height: 12),
+              if (col != null)
+                LinkedVariablesList(
+                  variables: col.variables,
+                  onSetLocal: (v) async {
+                    final r = await showLocalValueDialog(c, v);
+                    if (r == null) return;
+                    try {
+                      await ws.setLocalValue(collectionId: collectionId, variableId: v.id, value: r.$1);
+                    } catch (e) {
+                      Logger.logs('Set local value failed: ${e.runtimeType}');
+                      DfFeedback.toast('Could not save the local value', error: true);
+                    }
+                  },
+                ),
+            ],
+          );
+        }),
+      ),
+    ),
+  );
 }
 
 Future<void> editCollectionAuth(BuildContext context, String collectionId) async {

@@ -27,6 +27,9 @@ class Boxes {
   static const apiHistory = 'api_history';
   static const apiSavedResponses = 'api_saved_responses';
   static const apiRunnerRuns = 'api_runner_runs';
+
+  /// Postman connection, per-account workspace selection, sync status and protected cloud baselines.
+  static const apiPostman = 'api_postman';
   static const uiPreferences = 'ui_preferences';
   static const uiColorHistory = 'ui_color_history';
   static const uiSavedAssets = 'ui_saved_assets';
@@ -49,13 +52,14 @@ class Boxes {
     apiHistory,
     apiSavedResponses,
     apiRunnerRuns,
+    apiPostman,
     snippets,
   };
 
   static const all = [
     appSettings, toolUsage, networkProfiles, networkHistory, locationPlaces, locationRoutes, locationGeofences,
     apiCollections, apiFolders, apiRequests, apiEnvironments, apiGlobals, apiDrafts, apiHistory, apiSavedResponses,
-    apiRunnerRuns, uiPreferences, uiColorHistory, uiSavedAssets, toolPreferences, snippets, savedArtifacts,
+    apiRunnerRuns, apiPostman, uiPreferences, uiColorHistory, uiSavedAssets, toolPreferences, snippets, savedArtifacts,
   ];
 
   /// Human-readable module grouping, used by Settings > Storage.
@@ -63,7 +67,7 @@ class Boxes {
     'App': [appSettings, toolUsage, toolPreferences, savedArtifacts],
     'Network Lab': [networkProfiles, networkHistory],
     'Location Lab': [locationPlaces, locationRoutes, locationGeofences],
-    'API Lab': [apiCollections, apiFolders, apiRequests, apiEnvironments, apiGlobals, apiDrafts, apiHistory, apiSavedResponses, apiRunnerRuns],
+    'API Lab': [apiCollections, apiFolders, apiRequests, apiEnvironments, apiGlobals, apiDrafts, apiHistory, apiSavedResponses, apiRunnerRuns, apiPostman],
     'UI Inspector': [uiPreferences, uiColorHistory, uiSavedAssets],
     'Dev Toolkit': [snippets],
   };

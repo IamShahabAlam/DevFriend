@@ -407,16 +407,65 @@ List<ApiEvent> _events(dynamic ev, _Ctx ctx, String where) {
   return out;
 }
 
+_Ctx _helperCtx() => _Ctx(const ImportLimits(), null, '', 'postman-2.1');
+
+/// Auth block in Postman format (`{type, <type>: [...]}`) as used by collections and the request endpoints.
+/// null = inherit.
+ApiAuth? importPostmanAuth(dynamic a) {
+  final auth = _auth(a, _helperCtx(), '');
+  return auth?.type == AuthTypes.inherit ? null : auth;
+}
+
+/// Postman `event` / `events` list (scripts are stored, never run here).
+List<ApiEvent> importPostmanEvents(dynamic ev) => _events(ev, _helperCtx(), '');
+
+/// Header list (`[{key, value, disabled}]` or the legacy string form).
+List<KvRow> importPostmanHeaders(dynamic h) => _headers(h);
+
+/// Header, query and form names whose values are treated as secrets in exports, diffs and logs.
+bool isSensitiveFieldName(String name) => _sensitiveName(name);
+
+/// Text and [ValueKind] of a JSON value, without trimming or coercion (`"001"` stays a string, `1` a number).
+(String, String) typedValue(dynamic v) {
+  if (v == null) return ('', ValueKind.nullValue);
+  if (v is String) return (v, ValueKind.string);
+  if (v is num) return (jsonEncode(v), ValueKind.number);
+  if (v is bool) return (v.toString(), ValueKind.boolean);
+  return (jsonEncode(v), ValueKind.json);
+}
+
 /// Picks the exported value of a Postman variable: explicit current/local value first, then the
-/// shared/initial value. Returns null when no value is present at all.
-String? _pickValue(Map<String, dynamic> v) {
+/// shared/initial value. A present JSON null and an absent value are reported as such, never as `""`.
+(String, String) _pickValue(Map<String, dynamic> v) {
   for (final k in const ['currentValue', 'current_value', 'sessionValue', 'localValue']) {
-    if (v[k] != null) return str(v[k]);
+    if (v[k] != null) return typedValue(v[k]);
   }
+  String? nullKey;
   for (final k in const ['value', 'initialValue', 'initial_value', 'sharedValue']) {
-    if (v[k] != null) return v[k] is String ? v[k] as String : jsonEncode(v[k]);
+    if (v[k] != null) return typedValue(v[k]);
+    if (v.containsKey(k)) nullKey ??= k;
   }
-  return null;
+  return ('', nullKey != null ? ValueKind.nullValue : ValueKind.missing);
+}
+
+/// Restores the JSON literal of an exported value according to its [ValueKind].
+dynamic variableLiteral(VariableEntry v) {
+  switch (v.valueKind) {
+    case ValueKind.nullValue:
+      return null;
+    case ValueKind.number:
+      return num.tryParse(v.value) ?? v.value;
+    case ValueKind.boolean:
+      return v.value == 'true' ? true : (v.value == 'false' ? false : v.value);
+    case ValueKind.json:
+      try {
+        return jsonDecode(v.value);
+      } on FormatException {
+        return v.value;
+      }
+    default:
+      return v.value;
+  }
 }
 
 List<VariableEntry> _variables(dynamic list, _Ctx? ctx, String where, {List<ImportWarning>? sink}) {
@@ -427,23 +476,35 @@ List<VariableEntry> _variables(dynamic list, _Ctx? ctx, String where, {List<Impo
     final m = jsonMap(x);
     final key = str(m['key'] ?? m['id']);
     final type = strOrNull(m['type']);
-    final secret = type == 'secret';
-    final value = _pickValue(m);
+    // Postman Vault references (`source.provider`) and `secret: true` entries are secrets whose values cloud
+    // sync and exports cannot return: the reference is kept and the user sets a local value.
+    final vault = m['source'] is Map;
+    final secret = type == 'secret' || m['secret'] == true || vault;
+    final (value, kind) = _pickValue(m);
     final enabled = m.containsKey('enabled') ? boolOf(m['enabled'], true) : !boolOf(m['disabled']);
     final v = VariableEntry(
       key: key,
-      value: value ?? '',
+      value: value,
+      valueKind: kind,
       enabled: enabled,
       secret: secret,
-      secretMissing: secret && (value == null || value.isEmpty),
+      secretMissing: secret && (ValueKind.hasNoValue(kind) || value.isEmpty),
       type: type,
       description: m['description'] == null ? null : _description(m['description']),
       extra: {
         for (final e in m.entries)
-          if (!const {'key', 'value', 'enabled', 'disabled', 'type', 'description', 'currentValue', 'current_value', 'sessionValue', 'localValue', 'initialValue', 'initial_value', 'sharedValue'}.contains(e.key)) e.key: e.value,
+          if (!const {'key', 'value', 'enabled', 'disabled', 'type', 'description', 'currentValue', 'current_value', 'sessionValue', 'localValue', 'initialValue', 'initial_value', 'sharedValue', 'secret'}.contains(e.key)) e.key: e.value,
+        if (m['secret'] == true) 'secretFlag': true,
       },
     );
-    if (v.secretMissing) warn.add(ImportWarning('Secret "$key" has no value in the export. Fill it in before sending.', where: where));
+    if (vault && v.secretMissing) {
+      warn.add(ImportWarning('"$key" is a Postman Vault secret. Its value never leaves Postman: set a local value on this phone before sending.', where: where));
+    } else if (v.secretMissing) {
+      warn.add(ImportWarning('Secret "$key" has no value in the export. Fill it in before sending.', where: where));
+    } else if (ValueKind.hasNoValue(kind)) {
+      final why = kind == ValueKind.nullValue ? 'its value is null' : 'no value was exported';
+      warn.add(ImportWarning('Variable "$key" is kept but $why. Requests that use it are blocked until you set a value.', severity: ImportSeverity.info, where: where));
+    }
     out.add(v);
   }
   final seen = <String>{};
@@ -728,9 +789,10 @@ Map<String, dynamic> exportPostmanCollection(ApiCollection c, List<ApiFolder> fo
 }
 
 Map<String, dynamic> _exportVariable(VariableEntry v, {bool includeSecrets = false, bool collection = false}) => {
-      ...v.extra,
+      ...(Map<String, dynamic>.from(v.extra)..remove('secretFlag')),
       'key': v.key,
-      'value': v.secret && !includeSecrets ? '' : v.value,
+      if (v.valueKind != ValueKind.missing) 'value': v.secret && !includeSecrets ? '' : variableLiteral(v),
+      if (v.extra['secretFlag'] == true) 'secret': true,
       'type': v.secret ? 'secret' : (v.type == 'secret' ? 'default' : (v.type ?? 'default')),
       if (collection) ...{if (!v.enabled) 'disabled': true} else 'enabled': v.enabled,
       if (v.description != null) 'description': v.description,

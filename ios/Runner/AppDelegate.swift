@@ -1,3 +1,4 @@
+import AuthenticationServices
 import CoreMotion
 import Flutter
 import Network
@@ -13,6 +14,9 @@ import os
     GeneratedPluginRegistrant.register(with: self)
     if let registrar = self.registrar(forPlugin: "DevFriendDeviceBridge") {
       DeviceBridge.register(with: registrar)
+    }
+    if let registrar = self.registrar(forPlugin: "DevFriendAuthBrowserBridge") {
+      AuthBrowserBridge.register(with: registrar)
     }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
@@ -406,5 +410,59 @@ struct UiValues {
     }
     v.contentSize = UIApplication.shared.preferredContentSizeCategory.rawValue
     return v
+  }
+}
+
+/// Channel `devfriend/auth_browser` (contract: lib/core/platform/auth_browser.dart).
+/// `authorize({url, callbackScheme})` runs an `ASWebAuthenticationSession` (system browser sheet, shared
+/// Safari cookies, never a web view the app can read) and answers with the redirect URL, or the error code
+/// `cancelled` when the user closes the sheet. One sign-in at a time.
+final class AuthBrowserBridge: NSObject, FlutterPlugin, ASWebAuthenticationPresentationContextProviding {
+  private var session: ASWebAuthenticationSession?
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(name: "devfriend/auth_browser", binaryMessenger: registrar.messenger())
+    registrar.addMethodCallDelegate(AuthBrowserBridge(), channel: channel)
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "authorize" else {
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    guard let args = call.arguments as? [String: Any],
+          let raw = args["url"] as? String, let url = URL(string: raw), url.scheme == "https",
+          let scheme = args["callbackScheme"] as? String, !scheme.isEmpty else {
+      result(FlutterError(code: "bad_args", message: "Invalid sign-in request", details: nil))
+      return
+    }
+    if session != nil {
+      result(FlutterError(code: "busy", message: "A sign-in is already open", details: nil))
+      return
+    }
+    let s = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { [weak self] callback, error in
+      DispatchQueue.main.async {
+        self?.session = nil
+        if let e = error as? ASWebAuthenticationSessionError, e.code == .canceledLogin {
+          result(FlutterError(code: "cancelled", message: "Sign-in was cancelled", details: nil))
+        } else if let e = error {
+          result(FlutterError(code: "failed", message: e.localizedDescription, details: nil))
+        } else {
+          result(callback?.absoluteString)
+        }
+      }
+    }
+    s.presentationContextProvider = self
+    s.prefersEphemeralWebBrowserSession = false
+    session = s
+    if !s.start() {
+      session = nil
+      result(FlutterError(code: "failed", message: "The sign-in window could not be opened", details: nil))
+    }
+  }
+
+  func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+    let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+    return windows.first { $0.isKeyWindow } ?? windows.first ?? ASPresentationAnchor()
   }
 }

@@ -68,6 +68,7 @@ class ApiSecrets {
   }
 
   Future<void> persistVariables(List<VariableEntry> vars) async {
+    await persistLocalValues(vars);
     for (final v in vars) {
       if (v.secret) {
         if (v.secretMissing && v.value.isEmpty) continue; // nothing to store; keep the reference/missing state
@@ -84,7 +85,29 @@ class ApiSecrets {
     }
   }
 
+  /// Device-local values of shared (Postman) variables always live in secure storage, whatever their type:
+  /// they may hold credentials that the shared workspace does not.
+  Future<void> persistLocalValues(List<VariableEntry> vars) async {
+    for (final v in vars) {
+      if (v.localValue != null) {
+        final ref = v.localRef ?? newRef();
+        await store.write(ref, v.localValue!);
+        v.localRef = ref;
+        v.localHint = secretHint(v.localValue!);
+        v.localCleared = false;
+      } else if (v.localCleared) {
+        if (v.localRef != null) await store.delete(v.localRef!);
+        v.localRef = null;
+        v.localHint = null;
+        v.localCleared = false;
+      }
+    }
+  }
+
   Future<void> hydrateVariables(List<VariableEntry> vars) async {
+    for (final v in vars.where((v) => v.localRef != null && v.localValue == null)) {
+      v.localValue = await _read(v.localRef!);
+    }
     for (final v in vars.where((v) => v.secret && v.secretRef != null)) {
       final value = await _read(v.secretRef!);
       if (value == null) {
@@ -100,6 +123,7 @@ class ApiSecrets {
   Future<void> deleteVariables(List<VariableEntry> vars) async {
     for (final v in vars) {
       if (v.secretRef != null) await store.delete(v.secretRef!);
+      if (v.localRef != null) await store.delete(v.localRef!);
     }
   }
 

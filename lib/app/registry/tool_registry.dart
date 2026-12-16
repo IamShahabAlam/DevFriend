@@ -98,6 +98,8 @@ class ToolRegistry {
         keywords: ['api test', 'http request', 'get', 'post', 'send request', 'rest client', 'curl'], features: ['API-07', 'API-08', 'API-09', 'API-10']),
     ToolDef(id: 'api.import', module: 'API', title: 'Import collection', subtitle: 'Postman, cURL, OpenAPI, ZIP', icon: Icons.file_download_rounded, route: PageNames.apiImport,
         keywords: ['postman', 'import', 'openapi', 'swagger', 'curl', 'collection'], features: ['API-01', 'API-02', 'API-03', 'API-04']),
+    ToolDef(id: 'api.postman', module: 'API', title: 'Postman', subtitle: 'Import files or connect and sync', icon: Icons.cloud_sync_rounded, route: PageNames.apiPostman,
+        keywords: ['postman', 'sync', 'connect postman', 'api key', 'workspace', 'publish'], features: ['API-01', 'API-02']),
     ToolDef(id: 'api.environments', module: 'API', title: 'Environments', subtitle: 'Variables, globals & secrets', icon: Icons.layers_rounded, route: PageNames.apiEnvironments,
         keywords: ['environment', 'variables', 'globals', 'base url'], features: ['API-02', 'API-06']),
     ToolDef(id: 'api.runner', module: 'API', title: 'Collection runner', subtitle: 'Run requests in sequence', icon: Icons.playlist_play_rounded, route: PageNames.apiRunner,

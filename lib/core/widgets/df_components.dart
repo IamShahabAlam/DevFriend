@@ -180,10 +180,12 @@ class DfStatusChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(DfTokens.rSmall)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      // A Wrap (not a Row): at large text scales in narrow space the label wraps instead of overflowing.
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 4,
         children: [
-          if (icon != null) ...[Icon(icon, size: 14, color: fg), const SizedBox(width: 4)],
+          if (icon != null) Icon(icon, size: 14, color: fg),
           Text(label, style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600)),
         ],
       ),

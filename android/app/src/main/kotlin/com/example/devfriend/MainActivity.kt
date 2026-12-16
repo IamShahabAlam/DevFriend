@@ -1,5 +1,6 @@
 package com.example.devfriend
 
+import com.example.devfriend.bridge.AuthBrowserBridge
 import com.example.devfriend.device.DeviceBridge
 import com.example.devfriend.inspector.InspectorBridge
 import com.example.devfriend.location.LocationBridge
@@ -19,5 +20,6 @@ class MainActivity : FlutterActivity() {
         flutterEngine.plugins.add(NetworkBridge())
         flutterEngine.plugins.add(LocationBridge())
         flutterEngine.plugins.add(InspectorBridge())
+        flutterEngine.plugins.add(AuthBrowserBridge())
     }
 }

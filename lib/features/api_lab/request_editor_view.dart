@@ -19,11 +19,14 @@ import 'data/api_workspace.dart';
 import 'logic/assertions.dart';
 import 'logic/curl.dart';
 import 'logic/model.dart';
+import 'logic/postman_cloud.dart';
 import 'logic/request_builder.dart';
 import 'logic/variables.dart';
 import 'service/api_lab_service.dart';
+import 'service/postman_service.dart';
 import 'widgets/api_widgets.dart';
 import 'widgets/editors.dart';
+import 'widgets/postman_widgets.dart';
 import 'widgets/response_panel.dart';
 import 'widgets/script_review.dart';
 
@@ -41,6 +44,7 @@ String canonicalRequest(ApiRequest r) {
 class RequestEditorController extends GetxController {
   final ws = ApiWorkspace.to;
   final svc = ApiLabService.to;
+  final pm = PostmanService.to;
 
   ApiRequest draft = ApiRequest();
   late String draftId;
@@ -58,6 +62,10 @@ class RequestEditorController extends GetxController {
   final plan = Rxn<SendPlan>();
   final tab = 'Params'.obs;
   final preflightOpen = false.obs;
+  final publishing = false.obs;
+
+  /// Requests sent to the target API from this editor (none of them writes to Postman).
+  int sentCount = 0;
 
   /// Bumped when [draft] is replaced, so stateful row editors rebuild from the new object.
   int epoch = 0;
@@ -82,6 +90,7 @@ class RequestEditorController extends GetxController {
   @override
   void onInit() {
     super.onInit();
+    unawaited(pm.restore());
     _open();
   }
 
@@ -244,7 +253,9 @@ class RequestEditorController extends GetxController {
   // ─────────────────────────────────────────── send
 
   Future<void> send() async {
-    if (sending.value || !ready.value) return;
+    // Not while saving to Postman: a fast second tap on "Confirm save" falls through the closing sheet onto
+    // this button and would otherwise send the request to its target.
+    if (sending.value || !ready.value || publishing.value) return;
     try {
       var p = await svc.plan(draft);
       plan.value = p;
@@ -312,6 +323,7 @@ class RequestEditorController extends GetxController {
       total.value = b;
     });
     result.value = r;
+    if (r.sent) sentCount++;
     svc.lastResult.value = r;
     sending.value = false;
     _cancel = null;
@@ -332,11 +344,77 @@ class RequestEditorController extends GetxController {
     rev.value++;
   }
 
+  /// The saved record's Postman link (null = local only or never saved).
+  CloudLink? get link => ws.request(draft.id)?.cloud;
+
+  bool get _publishAvailable {
+    final acc = pm.account.value;
+    if (acc == null || !acc.connected || pm.needsReconnect.value) return false;
+    final l = link;
+    return l == null || l.accountId == acc.userId;
+  }
+
+  String get _publishNote {
+    final acc = pm.account.value;
+    if (acc == null || !acc.connected) return 'Connect to Postman to save there.';
+    if (pm.needsReconnect.value) return 'The Postman connection expired. Reconnect to save there.';
+    return 'This request is linked to another Postman account.';
+  }
+
+  Future<SaveDecision> _ask(BuildContext context) => showSaveDecisionSheet(
+        context,
+        name: draft.name,
+        canDiscard: true,
+        publishAvailable: _publishAvailable,
+        publishNote: _publishNote,
+        sentToTarget: sentCount > 0,
+        linked: link != null,
+      );
+
+  /// Save: a changed request asks where to save; an unchanged saved request writes nothing.
   Future<void> save(BuildContext context) async {
+    if (!dirty.value && isSaved) {
+      DfFeedback.toast('No changes to save');
+      return;
+    }
+    if (!dirty.value) {
+      await saveLocally(context);
+      return;
+    }
+    final d = await _ask(context);
+    if (!context.mounted) return;
+    await _apply(context, d);
+  }
+
+  /// Whether the editor may close: asks about unsaved changes (Back, swipe back, close, switching away).
+  Future<bool> confirmLeave(BuildContext context) async {
+    if (!ready.value || !dirty.value) return true;
+    final d = await _ask(context);
+    if (!context.mounted) return false;
+    return _apply(context, d);
+  }
+
+  Future<bool> _apply(BuildContext context, SaveDecision d) async {
+    switch (d) {
+      case SaveDecision.saveLocally:
+        return saveLocally(context);
+      case SaveDecision.saveToPostman:
+        return publish(context);
+      case SaveDecision.discard:
+        await _discardNow();
+        return true;
+      case SaveDecision.keepEditing:
+        return false;
+    }
+  }
+
+  /// Commits the draft on this phone only. A linked request keeps its Postman baseline (Local changes);
+  /// nothing is queued for upload.
+  Future<bool> saveLocally(BuildContext context) async {
     try {
       if (draft.collectionId == null || ws.collection(draft.collectionId) == null) {
         final dest = await pickContainer(context, title: 'Save request to');
-        if (dest == null) return;
+        if (dest == null) return false;
         draft
           ..collectionId = dest.$1
           ..folderId = dest.$2;
@@ -350,12 +428,139 @@ class RequestEditorController extends GetxController {
       restored.value = false;
       await ws.markUsed(draft.id);
       rev.value++;
-      DfFeedback.toast('Request saved');
+      DfFeedback.toast(link == null ? 'Saved on this phone' : 'Saved on this phone (not in Postman yet)');
       await refreshPlan();
+      return true;
     } catch (e) {
       Logger.logs('Save request failed: $e');
       DfFeedback.toast('Could not save the request', error: true);
+      return false;
     }
+  }
+
+  /// Save to Postman: verify access and destination, check for conflicts, show the final confirmation,
+  /// then write exactly once. Returns true when Postman (and the phone copy) now hold the request.
+  Future<bool> publish(BuildContext context, {bool asNew = false}) async {
+    if (publishing.value) return false;
+    publishing.value = true;
+    try {
+      var check = await pm.preparePublish(draft, asNew: asNew);
+      if (!context.mounted) return false;
+      if (check.kind == PublishCheckKind.needsDestination) {
+        if (check.message != null) DfFeedback.toast(check.message!);
+        final acc = pm.account.value;
+        if (acc == null) return false;
+        final dest = await pickPostmanDestination(context, acc.userId);
+        if (dest == null || !context.mounted) return false;
+        check = await pm.preparePublish(draft, destination: dest, asNew: asNew);
+        if (!context.mounted) return false;
+      }
+      switch (check.kind) {
+        case PublishCheckKind.ready:
+          break;
+        case PublishCheckKind.conflict:
+          rev.value++;
+          await _resolve(context, check.rows, intro: check.message);
+          return false;
+        case PublishCheckKind.remoteDeleted:
+          rev.value++;
+          await _notSaved(context, check.message ?? 'The request no longer exists in Postman.');
+          return false;
+        case PublishCheckKind.unavailable || PublishCheckKind.needsDestination:
+          await _notSaved(context, check.message ?? 'Saving to Postman is not available.');
+          return false;
+      }
+      final review = check.review!;
+      if (!context.mounted) return false;
+      final ok = await showPublishConfirmSheet(context, review);
+      if (!ok || !context.mounted) return false; // Cancel keeps the draft as it is.
+      final r = await pm.confirmPublish(review, draft);
+      if (!context.mounted) return r.ok;
+      if (!r.ok) {
+        rev.value++;
+        if (r.conflict && ws.pendingRemoteOf(draft.id) != null) {
+          await _resolve(context, _conflictRows(), intro: r.message);
+        } else {
+          await _notSaved(context, r.message);
+        }
+        return false;
+      }
+      final saved = await ws.hydratedRequest(r.saved!.id);
+      if (saved != null) {
+        if (ws.hasDraft(draftId)) await ws.discardDraft(draftId);
+        draftId = saved.id;
+        _replaceDraft(saved);
+        _baseline = canonicalRequest(saved);
+        dirty.value = false;
+        restored.value = false;
+      }
+      DfFeedback.toast(r.warning == null ? r.message : '${r.message} ${r.warning}');
+      await refreshPlan();
+      return true;
+    } catch (e) {
+      Logger.logs('Publish failed: ${e.runtimeType}');
+      DfFeedback.toast('Could not save to Postman. Your draft is kept.', error: true);
+      return false;
+    } finally {
+      publishing.value = false;
+      rev.value++;
+    }
+  }
+
+  Future<void> _notSaved(BuildContext context, String message) async {
+    if (dirty.value) {
+      final local = await DfFeedback.confirm('Not saved to Postman', '$message\n\nYour draft is kept. You can save it on this phone instead.', confirm: 'Save locally');
+      if (local && context.mounted) await saveLocally(context);
+    } else {
+      await DfFeedback.confirm('Not saved to Postman', message, confirm: 'OK');
+    }
+  }
+
+  List<ThreeWayRow> _conflictRows() {
+    final remote = ws.pendingRemoteOf(draft.id);
+    if (remote == null) return const [];
+    return threeWayRows(ws.baselineOf(draft.id), draft, remote);
+  }
+
+  /// Opens the three-way review for a request in conflict.
+  Future<void> resolveConflict(BuildContext context) => _resolve(context, _conflictRows());
+
+  Future<void> _resolve(BuildContext context, List<ThreeWayRow> rows, {String? intro}) async {
+    if (intro != null) DfFeedback.toast(intro);
+    if (ws.pendingRemoteOf(draft.id) == null) return;
+    final choice = await showConflictSheet(context, name: draft.name, rows: rows);
+    if (choice == null) return;
+    try {
+      if (choice == ConflictResolution.usePostman) {
+        if (await ws.usePendingRemote(draft.id)) {
+          if (ws.hasDraft(draftId)) await ws.discardDraft(draftId);
+          final saved = await ws.hydratedRequest(draft.id);
+          if (saved != null) {
+            _replaceDraft(saved);
+            _baseline = canonicalRequest(saved);
+            dirty.value = false;
+            restored.value = false;
+          }
+          DfFeedback.toast('Replaced with the Postman version');
+        }
+      } else {
+        await ws.keepLocalCopy(draft.id);
+        DfFeedback.toast('Kept your copy. Use Save to Postman to publish it.');
+      }
+      rev.value++;
+      await refreshPlan();
+    } catch (e) {
+      Logger.logs('Conflict resolution failed: ${e.runtimeType}');
+      DfFeedback.toast('The conflict could not be resolved', error: true);
+    }
+  }
+
+  /// A request deleted in Postman becomes a phone-only request (its content is unchanged).
+  Future<void> keepAsLocalOnly() async {
+    await ws.unlinkRequest(draft.id);
+    draft.cloud = null;
+    rev.value++;
+    DfFeedback.toast('Kept as a phone-only request');
   }
 
   Future<void> saveAs(BuildContext context) async {
@@ -390,8 +595,19 @@ class RequestEditorController extends GetxController {
   }
 
   Future<void> discard() async {
-    final ok = await DfFeedback.confirm('Discard draft?', 'Unsaved changes to this request will be lost.', confirm: 'Discard', destructive: true);
+    final ok = await DfFeedback.confirm(
+      'Discard draft?',
+      'Unsaved changes to this request will be lost; the last saved version is restored.${sentCount > 0 ? ' Requests you already sent may have changed the system you tested.' : ''}',
+      confirm: 'Discard',
+      destructive: true,
+    );
     if (!ok) return;
+    await _discardNow();
+  }
+
+  /// Restores the last locally saved version (drops a never-saved draft). The Postman copy, other drafts
+  /// and earlier saves are untouched.
+  Future<void> _discardNow() async {
     try {
       _saveTimer?.cancel();
       await ws.discardDraft(draftId);
@@ -489,13 +705,27 @@ class RequestEditorView extends GetView<RequestEditorController> {
   @override
   Widget build(BuildContext context) {
     final c = controller;
-    return PopScope(
-      canPop: true,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) c.flush();
-      },
-      child: Obx(() {
+    return Obx(() {
+      c.rev.value;
+      return PopScope(
+        canPop: !c.ready.value || !c.dirty.value,
+        onPopInvokedWithResult: (didPop, _) async {
+          if (didPop) {
+            c.flush();
+            return;
+          }
+          if (await c.confirmLeave(context) && context.mounted) Navigator.of(context).pop();
+        },
+        child: _page(context),
+      );
+    });
+  }
+
+  Widget _page(BuildContext context) {
+    final c = controller;
+    return Obx(() {
         c.rev.value;
+        c.pm.account.value;
         final saved = c.ready.value && c.isSaved;
         return DfPage(
           title: 'Request editor',
@@ -521,7 +751,7 @@ class RequestEditorView extends GetView<RequestEditorController> {
                       : FilledButton.icon(
                           key: const ValueKey('api-send'),
                           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                          onPressed: c.send,
+                          onPressed: c.publishing.value ? null : c.send,
                           icon: const Icon(Icons.send_rounded),
                           label: const Text('Send'),
                         ),
@@ -533,8 +763,7 @@ class RequestEditorView extends GetView<RequestEditorController> {
                   ? const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
                   : _body(context),
         );
-      }),
-    );
+      });
   }
 
   Widget _body(BuildContext context) {
@@ -546,16 +775,46 @@ class RequestEditorView extends GetView<RequestEditorController> {
       children: [
         Row(
           children: [
-            Expanded(child: Text(d.collectionId == null ? 'New request · not saved' : ws.breadcrumbOf(d.collectionId, d.folderId), style: context.tt.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis)),
+            Expanded(flex: 3, child: Text(d.collectionId == null ? 'New request · not saved' : ws.breadcrumbOf(d.collectionId, d.folderId), style: context.tt.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis)),
             const SizedBox(width: 8),
-            DfStatusChip(
-              c.dirty.value ? 'Draft' : (c.isSaved ? 'Saved' : 'New'),
-              key: const ValueKey('api-dirty'),
-              tone: c.dirty.value ? DfTone.warning : DfTone.neutral,
-              icon: c.dirty.value ? Icons.edit_rounded : null,
+            // Flexible, so the chips wrap onto a second line in narrow space instead of overflowing.
+            Flexible(
+              flex: 2,
+              child: Wrap(spacing: 6, runSpacing: 4, alignment: WrapAlignment.end, children: [
+              DfStatusChip(
+                c.dirty.value ? 'Unsaved' : (c.isSaved ? 'Saved' : 'New'),
+                key: const ValueKey('api-dirty'),
+                tone: c.dirty.value ? DfTone.warning : DfTone.neutral,
+                icon: c.dirty.value ? Icons.edit_rounded : null,
+              ),
+              if (c.isSaved) CloudStateChip(c.link),
+              ]),
             ),
           ],
         ),
+        if (c.link?.state == CloudState.conflict) ...[
+          const SizedBox(height: 8),
+          DfBanner(
+            'This request was changed in Postman and on this phone. Nothing was overwritten.',
+            key: const ValueKey('api-conflict-banner'),
+            title: 'Conflict',
+            tone: DfTone.error,
+            action: 'Review and resolve',
+            onAction: () => c.resolveConflict(context),
+          ),
+        ],
+        if (c.link?.state == CloudState.remoteDeleted) ...[
+          const SizedBox(height: 8),
+          DfBanner(
+            'This request no longer exists in Postman (or you lost access). Your phone copy is kept.',
+            title: 'Deleted in Postman',
+            tone: DfTone.warning,
+            action: 'Keep as phone-only request',
+            onAction: c.keepAsLocalOnly,
+          ),
+          if (c.pm.connected)
+            Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => c.publish(context, asNew: true), child: const Text('Create it again in Postman…'))),
+        ],
         if (c.restored.value) ...[
           const SizedBox(height: 8),
           DfBanner('Unsaved changes from your last session were restored.', title: 'Draft restored', tone: DfTone.info, action: 'Discard draft', onAction: c.discard),
@@ -607,6 +866,13 @@ class RequestEditorView extends GetView<RequestEditorController> {
           children: [
             OutlinedButton.icon(key: const ValueKey('api-save'), onPressed: () => c.save(context), icon: const Icon(Icons.check_rounded), label: const Text('Save')),
             OutlinedButton.icon(key: const ValueKey('api-save-as'), onPressed: () => c.saveAs(context), icon: const Icon(Icons.note_add_outlined), label: const Text('Save as')),
+            if (c.pm.connected && c.link?.state != CloudState.remoteDeleted)
+              OutlinedButton.icon(
+                key: const ValueKey('api-publish'),
+                onPressed: c.publishing.value ? null : () => c.publish(context),
+                icon: const Icon(Icons.cloud_upload_rounded),
+                label: const Text('Save to Postman'),
+              ),
             OutlinedButton.icon(onPressed: c.copyCurl, icon: const Icon(Icons.copy_rounded), label: const Text('Copy cURL')),
             OutlinedButton.icon(onPressed: () => c.copyCurl(share: true), icon: const Icon(Icons.ios_share_rounded), label: const Text('Share cURL')),
             if (c.dirty.value || c.restored.value)

@@ -142,7 +142,7 @@ class ApiLabService extends GetxService {
   ResolutionContext contextFor(RequestChain chain, {ApiEnvironment? environment, bool useActive = true, Map<String, String> data = const {}, Map<String, String> local = const {}}) {
     final env = environment ?? (useActive ? _ws.activeEnvironment : null);
     return ResolutionContext.fromEntries(
-      globals: _ws.globals.variables,
+      globals: _ws.globalsFor(chain.collection).variables,
       collection: chain.collection?.variables ?? const [],
       environment: env?.variables ?? const [],
       data: data,
@@ -190,7 +190,7 @@ class ApiLabService extends GetxService {
   }
 
   Set<String> _secretKeys(RequestChain chain, ApiEnvironment? env) => {
-        for (final v in [..._ws.globals.variables, ...?chain.collection?.variables, ...?env?.variables])
+        for (final v in [..._ws.globalsFor(chain.collection).variables, ...?chain.collection?.variables, ...?env?.variables])
           if (v.secret) v.key,
       };
 
@@ -325,7 +325,7 @@ class ApiLabService extends GetxService {
       final changed = <String>[];
       if (session != null && session.hasPersistentChanges) {
         try {
-          await _ws.applyVariableChanges(_ws.globals, session.globalChanges);
+          await _ws.applyVariableChanges(_ws.globalsFor(chain.collection), session.globalChanges);
           if (session.environmentChanges.isNotEmpty) {
             if (env != null) {
               await _ws.applyVariableChanges(env, session.environmentChanges);

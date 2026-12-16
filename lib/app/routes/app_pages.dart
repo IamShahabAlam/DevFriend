@@ -48,6 +48,7 @@ class PageNames {
   static const apiCollection = '/api/collection';
   static const apiSearch = '/api/search';
   static const apiResponse = '/api/response';
+  static const apiPostman = '/api/postman';
 
   // UI Inspector
   static const inspector = '/ui';
@@ -117,6 +118,7 @@ class PageNames {
     apiCollection,
     apiSearch,
     apiResponse,
+    apiPostman,
     inspector,
     uiWorkspace,
     uiContrast,

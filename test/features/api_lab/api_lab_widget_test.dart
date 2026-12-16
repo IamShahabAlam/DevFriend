@@ -137,7 +137,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('api-url')), 'http://127.0.0.1:${server.port}/v1/ping?token=secret1');
     await tester.pumpAndSettle();
     expect(c.dirty.value, isTrue);
-    expect(find.text('Draft'), findsOneWidget);
+    expect(find.text('Unsaved'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('api-send')));
     await tester.pumpAndSettle();
@@ -315,6 +315,10 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('api-save')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('api-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('Save changes to “List users v2”?'), findsOneWidget);
+    expect(tester.widget<ButtonStyleButton>(find.byKey(const ValueKey('api-decision-postman'))).onPressed, isNull, reason: 'not connected to Postman');
+    await tester.tap(find.byKey(const ValueKey('api-decision-local')));
     await tester.pumpAndSettle();
     expect(ApiWorkspace.to.request(req.id)!.name, 'List users v2');
     expect(ApiWorkspace.to.hasDraft(req.id), isFalse);

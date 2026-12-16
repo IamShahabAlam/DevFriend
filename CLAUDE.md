@@ -12,6 +12,9 @@ DevFriend is a local-first developer toolkit for phones, built with Flutter and 
 - `lib/features/<module>/`: screens (Controller + Binding + `GetView`), `logic/` (pure Dart, unit-tested), `data/` (repositories), `<module>_routes.dart` (GetPages and `register<Module>Services()`).
 - Native code: `android/app/src/main/kotlin/com/example/devfriend/<module>/`, plus the Swift device bridge in `ios/Runner/`.
 
+## Platforms
+- Only Android and iOS are targeted. Do not edit, update or add code under `web/`, `linux/`, `macos/` or `windows/`, and don't add platform-specific work for them. Leave changes that Flutter tooling generates there (plugin registrants, icons) alone, and don't include them in commits unless the user asks.
+
 ## Rules
 - Views → controllers → repositories/services/engines. Views never touch Hive, dio or channels.
 - New screen: add a `PageNames` constant, add a `GetPage` with its binding in the module's routes file, and add a `ToolRegistry` entry if users should be able to search for it.

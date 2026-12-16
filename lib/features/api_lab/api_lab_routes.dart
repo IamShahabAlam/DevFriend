@@ -11,10 +11,12 @@ import 'data/api_workspace.dart';
 import 'environments_view.dart';
 import 'history_view.dart';
 import 'import_view.dart';
+import 'postman_view.dart';
 import 'request_editor_view.dart';
 import 'response_view.dart';
 import 'runner_view.dart';
 import 'service/api_lab_service.dart';
+import 'service/postman_service.dart';
 
 /// API Lab pages. Every PageNames route of this module must be registered here.
 List<GetPage<dynamic>> apiLabPages() => [
@@ -27,6 +29,7 @@ List<GetPage<dynamic>> apiLabPages() => [
       GetPage(name: PageNames.apiCollection, page: () => const CollectionView(), binding: CollectionBinding()),
       GetPage(name: PageNames.apiSearch, page: () => const ApiSearchView(), binding: ApiSearchBinding()),
       GetPage(name: PageNames.apiResponse, page: () => const ResponseView(), binding: ResponseBinding()),
+      GetPage(name: PageNames.apiPostman, page: () => const PostmanView(), binding: PostmanBinding()),
     ];
 
 /// Called once at startup from InitBindings. Cheap: the encrypted API boxes are opened lazily on first use.
@@ -34,5 +37,6 @@ Future<void> registerApiLabServices() async {
   Get.put(ApiWorkspace(), permanent: true);
   Get.put(ApiHistoryStore(), permanent: true);
   Get.put(ApiLabService(), permanent: true);
+  Get.put(PostmanService(), permanent: true);
   SearchService.to.register(ApiSearchProvider());
 }

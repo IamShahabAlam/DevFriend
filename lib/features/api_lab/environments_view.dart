@@ -13,8 +13,10 @@ import '../../core/widgets/df_page.dart';
 import 'data/api_workspace.dart';
 import 'logic/model.dart';
 import 'logic/postman.dart';
+import 'service/postman_service.dart';
 import 'widgets/api_widgets.dart';
 import 'widgets/editors.dart';
+import 'widgets/postman_widgets.dart';
 
 const _globalsKey = 'globals';
 
@@ -86,6 +88,29 @@ class EnvironmentsController extends GetxController {
 
   void discard() => _load(selected.value);
 
+  /// Display name of a Postman workspace globals record.
+  String cloudGlobalsName(ApiEnvironment g) {
+    final acc = Get.isRegistered<PostmanService>() ? PostmanService.to.account.value : null;
+    final id = g.cloud?.workspaceId;
+    return 'Postman globals · ${id == null ? 'workspace' : (acc?.workspaceNames[id] ?? 'workspace')}';
+  }
+
+  /// Sets or clears this phone's value of a shared (Postman) variable; the shared value stays unchanged.
+  Future<void> setLocal(BuildContext context, VariableEntry v) async {
+    final e = editing;
+    if (e == null) return;
+    final r = await showLocalValueDialog(context, v);
+    if (r == null) return;
+    try {
+      await ws.setLocalValue(environmentId: e.id, variableId: v.id, value: r.$1);
+      _load(selected.value);
+      DfFeedback.toast(r.$1 == null ? 'Local value cleared' : 'Local value set on this phone');
+    } catch (err) {
+      Logger.logs('Set local value failed: ${err.runtimeType}');
+      DfFeedback.toast('Could not save the local value', error: true);
+    }
+  }
+
   Future<void> create(BuildContext context) async {
     if (!await confirmLeave()) return;
     if (!context.mounted) return;
@@ -123,9 +148,11 @@ class EnvironmentsController extends GetxController {
             ..id = Ids.uuid()
             ..name = '${src.name} copy'
             ..sourceId = null
-            ..contentHash = null;
+            ..contentHash = null
+            ..cloud = null;
           for (final v in copy.variables) {
             v.secretRef = null;
+            v.localRef = null;
           }
           await ws.saveEnvironment(copy);
           _load(copy.id);
@@ -214,7 +241,9 @@ class EnvironmentsView extends GetView<EnvironmentsController> {
                     const DfSectionHeader('Environment context'),
                     DfListGroup(children: [
                       _envTile(context, _globalsKey, 'Globals', '${ws.globals.variables.length} variables · lowest priority', false),
-                      for (final env in ws.environments) _envTile(context, env.id, env.name, '${env.variables.length} variables', ws.activeEnvironmentId.value == env.id),
+                      for (final env in ws.environments)
+                        _envTile(context, env.id, env.name, '${env.variables.length} variables${env.cloud == null ? '' : ' · Postman: ${cloudStateOf(env.cloud).$1}'}', ws.activeEnvironmentId.value == env.id),
+                      for (final g in ws.cloudGlobals) _envTile(context, g.id, c.cloudGlobalsName(g), '${g.variables.length} variables · requests of its workspace', false),
                     ]),
                     if (ws.environments.isEmpty)
                       const Padding(
@@ -245,13 +274,24 @@ class EnvironmentsView extends GetView<EnvironmentsController> {
                               ],
                             ),
                             Text(
-                              e.isGlobals
+                              e.cloud != null && e.isGlobals
+                                  ? 'Postman globals apply only to requests of collections from the same workspace.'
+                                  : e.isGlobals
                                   ? 'Globals apply to every request; collection, environment, runner data and local values override them.'
                                   : 'Environment values override globals and collection variables.',
                               style: context.tt.bodySmall,
                             ),
                             const SizedBox(height: 12),
-                            VariablesEditor(key: ValueKey('vars-${c.epoch}'), variables: e.variables, onChanged: c.markDirty, idPrefix: 'env'),
+                            if (e.cloud == null)
+                              VariablesEditor(key: ValueKey('vars-${c.epoch}'), variables: e.variables, onChanged: c.markDirty, idPrefix: 'env')
+                            else ...[
+                              const DfBanner(
+                                'Shared values come from Postman and are refreshed on every sync. Set a local value to override one on this phone only; the shared value stays as it is and nothing is uploaded.',
+                                tone: DfTone.info,
+                              ),
+                              const SizedBox(height: 12),
+                              LinkedVariablesList(key: ValueKey('linked-${c.epoch}'), variables: e.variables, onSetLocal: (v) => c.setLocal(context, v)),
+                            ],
                           ],
                         ),
                       ),

@@ -30,6 +30,8 @@ class BackupScope {
         selectedByDefault: false, sensitive: true),
     BackupScope('api', 'API collections & environments', 'Collections, folders, requests, environments and globals. Secret values are never included.',
         [Boxes.apiCollections, Boxes.apiFolders, Boxes.apiRequests, Boxes.apiEnvironments, Boxes.apiGlobals]),
+    BackupScope('apiPostman', 'Postman sync state', 'Postman account name and email, chosen workspaces, last sync and the synced copies used to detect conflicts. Credentials are never included; connect again after restoring.',
+        [Boxes.apiPostman], selectedByDefault: false, sensitive: true),
     BackupScope('apiDrafts', 'Unsaved API drafts', 'Request edits that were not saved yet', [Boxes.apiDrafts], selectedByDefault: false, sensitive: true),
     BackupScope('apiHistory', 'API history & saved responses', 'Request history, saved responses and runner reports',
         [Boxes.apiHistory, Boxes.apiSavedResponses, Boxes.apiRunnerRuns],
