@@ -5,6 +5,7 @@ import '../favorites/favorites_view.dart';
 import '../home/home_view.dart';
 import '../settings/settings_view.dart';
 import '../tools/tools_view.dart';
+import 'shell_nav_bar.dart';
 
 class ShellController extends GetxController {
   static ShellController get to => Get.find();
@@ -37,14 +38,14 @@ class ShellView extends GetView<ShellController> {
         },
         child: Scaffold(
           body: IndexedStack(index: controller.index.value, children: _tabs),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: controller.index.value,
-            onDestinationSelected: controller.go,
-            destinations: const [
-              NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Home'),
-              NavigationDestination(icon: Icon(Icons.grid_view_outlined), selectedIcon: Icon(Icons.grid_view_rounded), label: 'Tools'),
-              NavigationDestination(icon: Icon(Icons.star_outline_rounded), selectedIcon: Icon(Icons.star_rounded), label: 'Favorites'),
-              NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings_rounded), label: 'Settings'),
+          bottomNavigationBar: ShellNavBar(
+            index: controller.index.value,
+            onSelected: controller.go,
+            items: const [
+              ShellNavItem('Home', Icons.home_outlined, Icons.home_rounded),
+              ShellNavItem('Tools', Icons.grid_view_outlined, Icons.grid_view_rounded),
+              ShellNavItem('Favorites', Icons.star_outline_rounded, Icons.star_rounded),
+              ShellNavItem('Settings', Icons.settings_outlined, Icons.settings_rounded),
             ],
           ),
         ),

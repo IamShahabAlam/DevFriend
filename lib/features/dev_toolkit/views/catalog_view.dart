@@ -109,10 +109,12 @@ class ToolkitCatalogView extends GetView<ToolkitCatalogController> {
             ],
           ),
           const SizedBox(height: 12),
-          Obx(() => Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
+          // One row of filter chips that scrolls sideways, instead of wrapping onto several lines.
+          Obx(() => SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  spacing: 8,
+                  children: [
                   FilterChip(
                     label: const Text('Favorites'),
                     avatar: Icon(controller.favoritesOnly.value ? Icons.star_rounded : Icons.star_outline_rounded, size: 18),
@@ -123,6 +125,7 @@ class ToolkitCatalogView extends GetView<ToolkitCatalogController> {
                   ChoiceChip(label: const Text('All groups'), selected: controller.group.value == null, onSelected: (_) => controller.group.value = null),
                   for (final g in controller.groups) ChoiceChip(label: Text(g), selected: controller.group.value == g, onSelected: (_) => controller.group.value = g),
                 ],
+                ),
               )),
           Obx(() {
             final favs = usage.favorites.value;

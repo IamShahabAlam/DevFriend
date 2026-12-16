@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
+import 'app/app_frame.dart';
 import 'app/bindings/init_bindings.dart';
 import 'app/routes/app_pages.dart';
 import 'app/routes/app_routes.dart';
@@ -38,7 +39,10 @@ Future<void> main() async {
 }
 
 class DevFriendApp extends StatefulWidget {
-  const DevFriendApp({super.key});
+  const DevFriendApp({super.key, this.showSplash = true});
+
+  /// Plays the animated splash on start. Widget tests turn it off.
+  final bool showSplash;
 
   @override
   State<DevFriendApp> createState() => _DevFriendAppState();
@@ -75,6 +79,7 @@ class _DevFriendAppState extends State<DevFriendApp> with WidgetsBindingObserver
       initialRoute: PageNames.shell,
       getPages: appRoutes(),
       defaultTransition: Transition.cupertino,
+      builder: (context, child) => AppFrame(showSplash: widget.showSplash, child: child ?? const SizedBox.shrink()),
     );
   }
 }

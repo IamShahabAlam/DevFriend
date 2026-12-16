@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/config/app_info.dart';
 import '../../core/widgets/df_components.dart';
+import '../../core/widgets/df_logo.dart';
 import '../../core/widgets/df_page.dart';
 
 /// About, privacy and quick help.
@@ -22,8 +23,10 @@ class AboutView extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(AppInfo.tagline, style: t.titleMedium),
-            const SizedBox(height: 16),
+            const Center(child: DfLogoLockup(maxWidth: 200)),
+            const SizedBox(height: 8),
+            Center(child: Text(AppInfo.tagline, style: t.titleMedium, textAlign: TextAlign.center)),
+            const SizedBox(height: 20),
             para('No account, no backend',
                 'DevFriend has no login, cloud sync, analytics or telemetry. All collections, profiles, routes, colors, snippets and settings are stored only on this device.'),
             para('Network access',

@@ -57,9 +57,9 @@ class TestEnv {
 }
 
 /// Boots services outside the fake-async zone and pumps the real app.
-Future<TestEnv> pumpApp(WidgetTester tester, {FakeEngines? engines}) async {
+Future<TestEnv> pumpApp(WidgetTester tester, {FakeEngines? engines, bool showSplash = false}) async {
   final env = (await tester.runAsync(() => TestEnv.bootServices(engines: engines, inMemory: true)))!;
-  await tester.pumpWidget(const DevFriendApp());
+  await tester.pumpWidget(DevFriendApp(showSplash: showSplash));
   await tester.pump();
   return env;
 }

@@ -6,6 +6,7 @@ import 'package:devfriend/app/stores/settings_store.dart';
 import 'package:devfriend/core/platform/contracts/device_source.dart';
 import 'package:devfriend/core/storage/hive_service.dart';
 import 'package:devfriend/features/device_lab/data/public_ip_service.dart';
+import 'package:devfriend/features/device_lab/hardware/display_test_view.dart';
 import 'package:devfriend/features/device_lab/hardware/hardware_hub_view.dart';
 import 'package:devfriend/features/device_lab/hardware/mic_test_view.dart';
 import 'package:devfriend/features/device_lab/report_view.dart';
@@ -92,6 +93,28 @@ Future<void> open(WidgetTester tester, String route) async {
 }
 
 void main() {
+  testWidgets('display test: each tap shows the next color, the last tap ends the test', (tester) async {
+    final env = await pumpApp(tester);
+    Get.to<void>(() => const DisplayTestView(), binding: DisplayTestBinding());
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.tap(find.text('Start color patterns'));
+    await tester.pump();
+    Color background() => tester.widget<Scaffold>(find.byType(Scaffold).last).backgroundColor!;
+    for (var i = 0; i < DisplayPattern.all.length; i++) {
+      final p = DisplayPattern.all[i];
+      expect(background(), p.color, reason: 'pattern ${i + 1} should be ${p.name}');
+      expect(find.text('Exit · ${p.name} ${i + 1}/${DisplayPattern.all.length}'), findsOneWidget);
+      await tester.tapAt(tester.getCenter(find.byType(Scaffold).last));
+      await tester.pump();
+    }
+    expect(find.text('Start color patterns'), findsOneWidget); // back on the intro after the last color
+    Get.back<void>();
+    await tester.pump(const Duration(milliseconds: 500));
+    await env.dispose();
+  });
+
   testWidgets('overview shows real snapshot values, sources and cards', (tester) async {
     final engines = RichEngines();
     final env = await pumpApp(tester, engines: engines);

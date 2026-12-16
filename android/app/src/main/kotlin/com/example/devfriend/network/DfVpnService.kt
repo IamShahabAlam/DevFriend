@@ -8,10 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.drawable.Icon
 import android.net.ConnectivityManager
 import android.net.LinkProperties
@@ -25,6 +21,7 @@ import android.os.ParcelFileDescriptor
 import android.system.Os
 import android.system.OsConstants
 import android.util.Log
+import com.example.devfriend.R
 import java.io.File
 import java.io.FileDescriptor
 import java.net.DatagramSocket
@@ -515,20 +512,8 @@ class DfVpnService : VpnService(), EngineEnv {
         return parts.joinToString(" · ")
     }
 
-    /** Monochrome signal-bars glyph drawn at runtime (no extra resources). */
-    private fun smallIcon(): Icon {
-        val s = (24 * resources.displayMetrics.density).toInt().coerceAtLeast(24)
-        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
-        val cv = Canvas(bmp)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-        val w = s / 6f
-        for (i in 0 until 4) {
-            val h = s * (0.3f + 0.22f * i)
-            val x = s * 0.1f + i * (w * 1.35f)
-            cv.drawRoundRect(x, s * 0.92f - h, x + w, s * 0.92f, w / 3, w / 3, p)
-        }
-        return Icon.createWithBitmap(bmp)
-    }
+    /** DevFriend's white alpha silhouette (brand kit notification icon), tinted by the system. */
+    private fun smallIcon(): Icon = Icon.createWithResource(this, R.drawable.ic_stat_devfriend)
 
     companion object {
         private const val TAG = "DfVpnService"

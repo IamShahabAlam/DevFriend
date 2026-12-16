@@ -7,7 +7,7 @@ import '../../app/stores/settings_store.dart';
 import '../../core/sessions/session_manager.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/df_components.dart';
-import '../home/home_view.dart';
+import '../../core/widgets/df_logo.dart';
 
 /// APP-04 Settings & Privacy.
 class SettingsView extends StatelessWidget {
@@ -27,7 +27,7 @@ class SettingsView extends StatelessWidget {
             children: [
               DfCard(
                 child: Row(children: [
-                  const AppLogo(size: 44),
+                  const DfLogo(size: 44, semanticLabel: null),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -83,7 +83,12 @@ class SettingsView extends StatelessWidget {
                   subtitle: 'Third-party notices',
                   icon: Icons.gavel_rounded,
                   module: 'KIT',
-                  onTap: () => showLicensePage(context: context, applicationName: 'DevFriend', applicationVersion: AppInfo.version),
+                  onTap: () => showLicensePage(
+                    context: context,
+                    applicationName: 'DevFriend',
+                    applicationVersion: AppInfo.version,
+                    applicationIcon: const Padding(padding: EdgeInsets.all(8), child: DfLogo(size: 56, semanticLabel: null)),
+                  ),
                 ),
               ]),
             ],

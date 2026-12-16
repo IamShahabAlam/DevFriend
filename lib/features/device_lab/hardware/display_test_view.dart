@@ -100,8 +100,12 @@ class _FullScreen extends StatelessWidget {
   const _FullScreen({required this.controller});
   final DisplayTestController controller;
 
+  // Its own Obx: the parent Obx only tracks `running`, so without this a tap advanced the index but
+  // the screen kept showing the first colour until the last tap ended the test.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Obx(() => _pattern(context));
+
+  Widget _pattern(BuildContext context) {
     final p = controller.pattern;
     final fg = p.dark ? Colors.white : Colors.black;
     return PopScope(

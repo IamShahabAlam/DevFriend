@@ -37,6 +37,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.example.devfriend.R
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -185,7 +186,7 @@ class OverlayService : Service(), ToolLayerView.Host {
             PendingIntent.getActivity(this, 2, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
         val n = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_menu_crop)
+            .setSmallIcon(R.drawable.ic_stat_devfriend)
             .setContentTitle("Floating inspector running")
             .setContentText(if (withCapture) "Screen capture is on for colour picking. Tap Stop to end." else "Ruler, grid and tools over other apps. Tap Stop to remove.")
             .setOngoing(true)

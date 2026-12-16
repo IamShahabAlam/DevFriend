@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.util.Log
+import com.example.devfriend.R
 
 /**
  * Foreground service (type "location") that keeps the mock-location session alive while DevFriend is
@@ -44,7 +45,7 @@ class MockLocationService : Service() {
                 PendingIntent.getActivity(ctx, 2, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             }
             return Notification.Builder(ctx, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+                .setSmallIcon(R.drawable.ic_stat_devfriend)
                 .setContentTitle("DevFriend mock location is on")
                 .setContentText(text)
                 .setStyle(Notification.BigTextStyle().bigText("$text\nOther apps can see that these locations are mock locations."))

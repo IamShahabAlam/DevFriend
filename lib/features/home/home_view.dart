@@ -9,6 +9,7 @@ import '../../core/sessions/session_manager.dart';
 import '../../core/storage/hive_service.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/df_components.dart';
+import '../../core/widgets/df_logo.dart';
 import '../shell/shell_view.dart';
 import '../tools/tool_widgets.dart';
 
@@ -39,10 +40,14 @@ class HomeView extends StatelessWidget {
                 DfSectionHeader('Quick actions', action: 'Customize', onAction: () => Get.toNamed(PageNames.customizeQuick)),
                 Obx(() {
                   final tools = usage.resolve(usage.quickActions.value);
-                  return Row(
-                    children: [
-                      for (var i = 0; i < tools.length; i++) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: QuickActionTile(tool: tools[i]))],
-                    ],
+                  // Every tile takes the height of the tallest one (a two-line name such as "Network lab").
+                  return IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = 0; i < tools.length; i++) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: QuickActionTile(tool: tools[i]))],
+                      ],
+                    ),
                   );
                 }),
                 DfSectionHeader('Your tool labs', action: 'View all', onAction: () => ShellController.to.go(1)),
@@ -75,7 +80,7 @@ class _Header extends StatelessWidget {
     final settings = SettingsStore.to;
     return Row(
       children: [
-        const AppLogo(size: 44),
+        const DfLogo(size: 44, semanticLabel: null),
         const SizedBox(width: 12),
         Expanded(child: Text('DevFriend', style: context.tt.headlineSmall)),
         Obx(() {
@@ -88,24 +93,6 @@ class _Header extends StatelessWidget {
         }),
         IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings_outlined), onPressed: () => ShellController.to.go(3)),
       ],
-    );
-  }
-}
-
-class AppLogo extends StatelessWidget {
-  const AppLogo({super.key, this.size = 40});
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Color(0xFF3B6EF0), Color(0xFF2350D8)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        borderRadius: BorderRadius.circular(size * 0.28),
-      ),
-      child: Icon(Icons.code_rounded, color: Colors.white, size: size * 0.55, semanticLabel: 'DevFriend logo'),
     );
   }
 }

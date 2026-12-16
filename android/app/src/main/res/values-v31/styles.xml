@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ system splash while the OS's Dark Mode setting is off. The icon is the adaptive
+         launcher icon (brand midnight), shown on the same navy so the main logo reads as one piece. -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:windowSplashScreenBackground">@color/df_splash_background</item>
+    </style>
+</resources>
