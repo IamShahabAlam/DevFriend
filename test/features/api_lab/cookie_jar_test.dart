@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:devfriend/features/api_lab/engine/cookie_jar.dart';
+import 'package:devfriend/data/providers/api_lab/cookie_jar.dart';
 
 void main() {
   final now = DateTime.utc(2026, 1, 1, 12);

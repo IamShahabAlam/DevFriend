@@ -1,15 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:devfriend/core/storage/hive_service.dart';
-import 'package:devfriend/features/api_lab/data/api_workspace.dart';
-import 'package:devfriend/features/api_lab/engine/postman_client.dart';
-import 'package:devfriend/features/api_lab/logic/import_sources.dart';
-import 'package:devfriend/features/api_lab/logic/model.dart';
-import 'package:devfriend/features/api_lab/logic/postman.dart';
-import 'package:devfriend/features/api_lab/logic/postman_cloud.dart';
-import 'package:devfriend/features/api_lab/service/api_lab_service.dart';
-import 'package:devfriend/features/api_lab/service/postman_service.dart';
+import 'package:devfriend/app/service/getx_service/hive_service.dart';
+import 'package:devfriend/data/repositories/api_lab/api_workspace.dart';
+import 'package:devfriend/data/providers/api_lab/postman_client.dart';
+import 'package:devfriend/domain/api_lab/import_sources.dart';
+import 'package:devfriend/domain/api_lab/model.dart';
+import 'package:devfriend/domain/api_lab/postman.dart';
+import 'package:devfriend/domain/api_lab/postman_cloud.dart';
+import 'package:devfriend/data/services/api_lab/api_lab_service.dart';
+import 'package:devfriend/data/services/api_lab/postman_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 

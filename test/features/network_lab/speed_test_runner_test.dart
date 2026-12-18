@@ -1,8 +1,8 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:devfriend/features/network_lab/logic/speed_endpoints.dart';
-import 'package:devfriend/features/network_lab/service/speed_test_runner.dart';
+import 'package:devfriend/domain/network_lab/speed_endpoints.dart';
+import 'package:devfriend/data/services/network_lab/speed_test_runner.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Local fixture server on 127.0.0.1 (no internet): known byte counts, slow stream, upload counter, errors.

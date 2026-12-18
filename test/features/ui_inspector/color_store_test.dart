@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:devfriend/app/data_events.dart';
-import 'package:devfriend/core/storage/hive_service.dart';
-import 'package:devfriend/features/ui_inspector/data/ui_store.dart';
-import 'package:devfriend/features/ui_inspector/inspector_session.dart';
-import 'package:devfriend/features/ui_inspector/logic/color_math.dart';
+import 'package:devfriend/app/service/data_events.dart';
+import 'package:devfriend/app/service/getx_service/hive_service.dart';
+import 'package:devfriend/data/repositories/ui_inspector/ui_store.dart';
+import 'package:devfriend/data/services/ui_inspector/inspector_session.dart';
+import 'package:devfriend/domain/ui_inspector/color_math.dart';
 
 import '../../helpers/test_app.dart';
 

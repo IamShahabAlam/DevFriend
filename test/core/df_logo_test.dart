@@ -3,8 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:devfriend/core/theme/app_theme.dart';
-import 'package:devfriend/core/widgets/df_logo.dart';
+import 'package:devfriend/app/config/app_theme.dart';
+import 'package:devfriend/app/utils/custom_widgets/df_logo.dart';
 
 String _assetOf(WidgetTester tester, Finder f) => ((tester.widget<SvgPicture>(f).bytesLoader) as SvgAssetLoader).assetName;
 

@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:devfriend/app/bindings/init_bindings.dart';
-import 'package:devfriend/core/platform/capability.dart';
-import 'package:devfriend/core/platform/contracts/device_source.dart';
-import 'package:devfriend/core/platform/contracts/inspector_engine.dart';
-import 'package:devfriend/core/platform/contracts/location_engine.dart';
-import 'package:devfriend/core/platform/contracts/network_engine.dart';
+import 'package:devfriend/presentation/general/init_bindings/init_bindings.dart';
+import 'package:devfriend/domain/platform/capability.dart';
+import 'package:devfriend/domain/platform/contracts/device_source.dart';
+import 'package:devfriend/domain/platform/contracts/inspector_engine.dart';
+import 'package:devfriend/domain/platform/contracts/location_engine.dart';
+import 'package:devfriend/domain/platform/contracts/network_engine.dart';
 
 /// Controllable fakes for widget/unit tests only. Production always uses the channel engines.
 class FakeEngines {

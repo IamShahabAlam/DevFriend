@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:devfriend/features/api_lab/logic/compare.dart';
+import 'package:devfriend/domain/api_lab/compare.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 CompareSide side(

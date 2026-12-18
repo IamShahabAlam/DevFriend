@@ -1,15 +1,15 @@
 import 'dart:io';
 
-import 'package:devfriend/app/data_events.dart';
-import 'package:devfriend/app/routes/app_pages.dart';
-import 'package:devfriend/app/stores/settings_store.dart';
-import 'package:devfriend/core/platform/contracts/device_source.dart';
-import 'package:devfriend/core/storage/hive_service.dart';
-import 'package:devfriend/features/device_lab/data/public_ip_service.dart';
-import 'package:devfriend/features/device_lab/hardware/display_test_view.dart';
-import 'package:devfriend/features/device_lab/hardware/hardware_hub_view.dart';
-import 'package:devfriend/features/device_lab/hardware/mic_test_view.dart';
-import 'package:devfriend/features/device_lab/report_view.dart';
+import 'package:devfriend/app/service/data_events.dart';
+import 'package:devfriend/routes/app_pages.dart';
+import 'package:devfriend/app/service/service_handler/settings_store.dart';
+import 'package:devfriend/domain/platform/contracts/device_source.dart';
+import 'package:devfriend/app/service/getx_service/hive_service.dart';
+import 'package:devfriend/data/services/device_lab/public_ip_service.dart';
+import 'package:devfriend/presentation/device_lab/hardware/display_test_view.dart';
+import 'package:devfriend/presentation/device_lab/hardware/hardware_hub_view.dart';
+import 'package:devfriend/presentation/device_lab/hardware/mic_test_view.dart';
+import 'package:devfriend/presentation/device_lab/report_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

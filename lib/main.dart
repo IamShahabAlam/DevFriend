@@ -3,14 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
-import 'app/app_frame.dart';
-import 'app/bindings/init_bindings.dart';
-import 'app/routes/app_pages.dart';
-import 'app/routes/app_routes.dart';
-import 'app/stores/settings_store.dart';
-import 'core/sessions/session_manager.dart';
-import 'core/theme/app_theme.dart';
-import 'core/widgets/error_view.dart';
+import 'presentation/general/app_frame/app_frame.dart';
+import 'presentation/general/init_bindings/init_bindings.dart';
+import 'routes/app_pages.dart';
+import 'routes/app_routes.dart';
+import 'app/service/service_handler/settings_store.dart';
+import 'app/service/getx_service/session_manager.dart';
+import 'app/config/app_theme.dart';
+import 'app/utils/custom_widgets/df_local.dart';
+import 'app/utils/custom_widgets/error_view.dart';
 
 Future<void> main() async {
   await InitBindings().dependencies();
@@ -38,29 +39,41 @@ Future<void> main() async {
   runApp(const DevFriendApp());
 }
 
-class DevFriendApp extends StatefulWidget {
+class DevFriendApp extends StatelessWidget {
   const DevFriendApp({super.key, this.showSplash = true});
 
   /// Plays the animated splash on start. Widget tests turn it off.
   final bool showSplash;
 
   @override
-  State<DevFriendApp> createState() => _DevFriendAppState();
+  Widget build(BuildContext context) {
+    return DfLocal<DevFriendAppController>(
+      create: DevFriendAppController.new,
+      builder: (_) => GetMaterialApp(
+        title: 'DevFriend',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light(),
+        darkTheme: AppTheme.dark(),
+        themeMode: SettingsStore.to.flutterThemeMode,
+        initialRoute: PageNames.shell,
+        getPages: appRoutes(),
+        defaultTransition: Transition.cupertino,
+        builder: (context, child) => AppFrame(showSplash: showSplash, child: child ?? const SizedBox.shrink()),
+      ),
+    );
+  }
 }
 
-class _DevFriendAppState extends State<DevFriendApp> with WidgetsBindingObserver {
+/// App-level lifecycle, owned by [DevFriendApp] (so it lives exactly as long as the app widget).
+///
+/// Reconciles native sessions after the first frame and on every resume, so the UI shows the actual
+/// native state on a fresh process and never relies on persisted state alone.
+class DevFriendAppController extends GetxController with WidgetsBindingObserver {
   @override
-  void initState() {
-    super.initState();
+  void onInit() {
+    super.onInit();
     WidgetsBinding.instance.addObserver(this);
-    // Recover actual native session state on a fresh process (never from persisted data alone).
     WidgetsBinding.instance.addPostFrameCallback((_) => SessionManager.to.reconcileAll());
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
   }
 
   @override
@@ -69,17 +82,8 @@ class _DevFriendAppState extends State<DevFriendApp> with WidgetsBindingObserver
   }
 
   @override
-  Widget build(BuildContext context) {
-    return GetMaterialApp(
-      title: 'DevFriend',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
-      themeMode: SettingsStore.to.flutterThemeMode,
-      initialRoute: PageNames.shell,
-      getPages: appRoutes(),
-      defaultTransition: Transition.cupertino,
-      builder: (context, child) => AppFrame(showSplash: widget.showSplash, child: child ?? const SizedBox.shrink()),
-    );
+  void onClose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.onClose();
   }
 }

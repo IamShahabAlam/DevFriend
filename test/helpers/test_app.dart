@@ -5,8 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 
-import 'package:devfriend/app/bindings/init_bindings.dart';
-import 'package:devfriend/core/storage/secure_store.dart';
+import 'package:devfriend/presentation/general/init_bindings/init_bindings.dart';
+import 'package:devfriend/app/service/getx_service/secure_store.dart';
 import 'package:devfriend/main.dart';
 
 import 'fake_engines.dart';

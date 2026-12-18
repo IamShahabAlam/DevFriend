@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:devfriend/features/dev_toolkit/logic/image_tools.dart';
+import 'package:devfriend/domain/dev_toolkit/image_tools.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 

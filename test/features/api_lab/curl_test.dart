@@ -2,9 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:devfriend/features/api_lab/logic/curl.dart';
-import 'package:devfriend/features/api_lab/logic/import_types.dart';
-import 'package:devfriend/features/api_lab/logic/model.dart';
+import 'package:devfriend/domain/api_lab/curl.dart';
+import 'package:devfriend/domain/api_lab/import_types.dart';
+import 'package:devfriend/domain/api_lab/model.dart';
 
 ApiRequest _parse(String cmd) {
   final r = parseCurl(cmd);

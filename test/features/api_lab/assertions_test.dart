@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:devfriend/features/api_lab/logic/assertions.dart';
-import 'package:devfriend/features/api_lab/logic/http_types.dart';
-import 'package:devfriend/features/api_lab/logic/json_path.dart';
-import 'package:devfriend/features/api_lab/logic/model.dart';
+import 'package:devfriend/domain/api_lab/assertions.dart';
+import 'package:devfriend/domain/api_lab/http_types.dart';
+import 'package:devfriend/domain/api_lab/json_path.dart';
+import 'package:devfriend/domain/api_lab/model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 ApiResponseData resp({

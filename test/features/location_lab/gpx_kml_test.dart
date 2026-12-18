@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:devfriend/core/platform/contracts/location_engine.dart';
-import 'package:devfriend/features/location_lab/logic/gpx_kml.dart';
+import 'package:devfriend/domain/platform/contracts/location_engine.dart';
+import 'package:devfriend/domain/location_lab/gpx_kml.dart';
 
 void main() {
   const t0 = 1700000000000; // 2023-11-14T22:13:20Z

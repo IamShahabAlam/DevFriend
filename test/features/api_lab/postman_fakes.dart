@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:devfriend/core/platform/auth_browser.dart';
-import 'package:devfriend/features/api_lab/engine/mcp_oauth.dart';
-import 'package:devfriend/features/api_lab/engine/postman_client.dart';
-import 'package:devfriend/features/api_lab/logic/postman_cloud.dart';
+import 'package:devfriend/data/providers/platform/auth_browser.dart';
+import 'package:devfriend/data/providers/api_lab/mcp_oauth.dart';
+import 'package:devfriend/data/providers/api_lab/postman_client.dart';
+import 'package:devfriend/domain/api_lab/postman_cloud.dart';
 
 /// In-memory Postman with the request-endpoint model as the source of truth: collections are rendered from
 /// it (v2.1, as `GET /collections/{id}` returns them), request reads and writes use it directly. Every call

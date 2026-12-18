@@ -5,9 +5,9 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:devfriend/features/api_lab/engine/cookie_jar.dart';
-import 'package:devfriend/features/api_lab/engine/http_engine.dart';
-import 'package:devfriend/features/api_lab/logic/http_types.dart';
+import 'package:devfriend/data/providers/api_lab/cookie_jar.dart';
+import 'package:devfriend/data/providers/api_lab/http_engine.dart';
+import 'package:devfriend/domain/api_lab/http_types.dart';
 
 /// Deterministic local fixture server on 127.0.0.1 (no internet).
 class FixtureServer {

@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:devfriend/features/dev_toolkit/logic/diff_tools.dart';
-import 'package:devfriend/features/dev_toolkit/logic/json_tools.dart';
-import 'package:devfriend/features/dev_toolkit/logic/regex_tools.dart';
+import 'package:devfriend/domain/dev_toolkit/diff_tools.dart';
+import 'package:devfriend/domain/dev_toolkit/json_tools.dart';
+import 'package:devfriend/domain/dev_toolkit/regex_tools.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

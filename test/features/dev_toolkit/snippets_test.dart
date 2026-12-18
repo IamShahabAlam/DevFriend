@@ -1,10 +1,10 @@
 import 'dart:convert';
 
-import 'package:devfriend/app/navigation.dart';
-import 'package:devfriend/core/storage/hive_service.dart';
-import 'package:devfriend/features/dev_toolkit/data/kit_prefs.dart';
-import 'package:devfriend/features/dev_toolkit/data/snippet_repository.dart';
-import 'package:devfriend/features/dev_toolkit/data/snippet_search_provider.dart';
+import 'package:devfriend/routes/navigation.dart';
+import 'package:devfriend/app/service/getx_service/hive_service.dart';
+import 'package:devfriend/data/repositories/dev_toolkit/kit_prefs.dart';
+import 'package:devfriend/data/repositories/dev_toolkit/snippet_repository.dart';
+import 'package:devfriend/presentation/dev_toolkit/snippet_search_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/test_app.dart';

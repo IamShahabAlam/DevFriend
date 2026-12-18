@@ -5,12 +5,12 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:devfriend/app/backup/backup_codec.dart';
-import 'package:devfriend/app/backup/backup_service.dart';
-import 'package:devfriend/app/stores/settings_store.dart';
-import 'package:devfriend/app/stores/tool_usage_store.dart';
-import 'package:devfriend/core/storage/hive_service.dart';
-import 'package:devfriend/core/utils/safe_zip.dart';
+import 'package:devfriend/data/repositories/backup/backup_codec.dart';
+import 'package:devfriend/data/services/backup/backup_service.dart';
+import 'package:devfriend/app/service/service_handler/settings_store.dart';
+import 'package:devfriend/app/service/service_handler/tool_usage_store.dart';
+import 'package:devfriend/app/service/getx_service/hive_service.dart';
+import 'package:devfriend/app/utils/custom_functions/safe_zip.dart';
 import 'package:get/get.dart';
 
 import '../helpers/test_app.dart';

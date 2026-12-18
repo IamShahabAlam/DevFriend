@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:devfriend/app/registry/tool_registry.dart';
-import 'package:devfriend/app/routes/app_pages.dart';
-import 'package:devfriend/app/routes/app_routes.dart';
+import 'package:devfriend/app/config/tool_registry.dart';
+import 'package:devfriend/routes/app_pages.dart';
+import 'package:devfriend/routes/app_routes.dart';
 
 void main() {
   final registered = appRoutes().map((p) => p.name).toList();

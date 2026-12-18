@@ -1,11 +1,11 @@
 import 'dart:io';
 
-import 'package:devfriend/app/data_events.dart';
-import 'package:devfriend/core/platform/contracts/device_source.dart';
-import 'package:devfriend/core/storage/hive_service.dart';
-import 'package:devfriend/features/device_lab/data/device_lab_repository.dart';
-import 'package:devfriend/features/device_lab/data/public_ip_service.dart';
-import 'package:devfriend/features/device_lab/data/report_store.dart';
+import 'package:devfriend/app/service/data_events.dart';
+import 'package:devfriend/domain/platform/contracts/device_source.dart';
+import 'package:devfriend/app/service/getx_service/hive_service.dart';
+import 'package:devfriend/data/repositories/device_lab/device_lab_repository.dart';
+import 'package:devfriend/data/services/device_lab/public_ip_service.dart';
+import 'package:devfriend/data/repositories/device_lab/report_store.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

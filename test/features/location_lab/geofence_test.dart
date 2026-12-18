@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:devfriend/core/platform/contracts/location_engine.dart';
-import 'package:devfriend/features/location_lab/logic/geo.dart';
-import 'package:devfriend/features/location_lab/logic/geofence.dart';
-import 'package:devfriend/features/location_lab/logic/route_math.dart';
+import 'package:devfriend/domain/platform/contracts/location_engine.dart';
+import 'package:devfriend/domain/location_lab/geo.dart';
+import 'package:devfriend/domain/location_lab/geofence.dart';
+import 'package:devfriend/domain/location_lab/route_math.dart';
 
 /// Point [m] metres east of (0, 0) along the equator.
 GeoPoint east(double m) => GeoPoint(0, Geo.deg(m / Geo.earthRadiusM));

@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:devfriend/app/registry/tool_registry.dart';
-import 'package:devfriend/app/stores/settings_store.dart';
-import 'package:devfriend/app/stores/tool_usage_store.dart';
-import 'package:devfriend/core/storage/hive_service.dart';
-import 'package:devfriend/features/favorites/favorites_view.dart';
-import 'package:devfriend/features/settings/settings_view.dart';
-import 'package:devfriend/features/tools/tools_view.dart';
+import 'package:devfriend/app/config/tool_registry.dart';
+import 'package:devfriend/app/service/service_handler/settings_store.dart';
+import 'package:devfriend/app/service/service_handler/tool_usage_store.dart';
+import 'package:devfriend/app/service/getx_service/hive_service.dart';
+import 'package:devfriend/presentation/general/favorites/favorites_view.dart';
+import 'package:devfriend/presentation/general/settings/settings_view.dart';
+import 'package:devfriend/presentation/general/tools/tools_view.dart';
 
 import '../helpers/test_app.dart';
 

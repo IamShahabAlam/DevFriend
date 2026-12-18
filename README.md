@@ -40,27 +40,25 @@ The first Android build compiles the native network engine (hev-socks5-tunnel) f
 lib/
   main.dart                 boots InitBindings, then GetMaterialApp (theme, routes)
   app/
-    bindings/               InitBindings: Hive, stores, sessions, search, backup, native engines, module services
-    routes/                 PageNames (all route names) + appRoutes() (core + per-module GetPages)
-    registry/               ToolRegistry: modules, tools, keywords (search, favorites, quick actions)
-    stores/                 SettingsStore, ToolUsageStore (CacheField-backed)
-    backup/                 .devfriend.zip codec, planner (conflicts and id remapping), journaled restore
-    navigation.dart         AppNav, SearchService/SearchProvider
-    data_events.dart        "data changed" stream (restore, delete, reset) and the fileRef convention
-  core/
-    theme/                  design tokens (light/dark, module accents), Material 3 theme
-    storage/                HiveService (box names, AES key in secure storage), CacheField, SecureStore
-    platform/               capability vocabulary, native contracts, MethodChannel engines
-    sessions/               SessionManager: reconcile, Stop, Stop All
-    widgets/                shared Df* components (page, cards, banners, empty states, I/O helpers)
-    utils/                  Format, Ids (UUID v4), SafeZip
-  features/
-    shell, home, tools, favorites, sessions, settings
-    network_lab, location_lab, device_lab, api_lab, ui_inspector, dev_toolkit
-      <module>_routes.dart  GetPages + register<Module>Services()
-      logic/                pure Dart (parsers, maths, engines), unit-tested
-      data/                 repositories over Hive
-      *_view.dart           Controller + Binding + GetView
+    config/                 design tokens and theme (AppTheme, DfTokens), ToolRegistry, app info
+    service/
+      getx_service/         HiveService (box names, AES key in secure storage), SecureStore, SessionManager
+      service_handler/      CacheField and the stores built on it (SettingsStore, ToolUsageStore)
+      data_events.dart      "data changed" stream (restore, delete, reset) and the fileRef convention
+    utils/
+      custom_functions/     Logger, Format, Ids (UUID v4), SafeZip
+      custom_widgets/       shared Df* widgets (page, cards, banners, empty states, I/O helpers, DfLocal)
+  domain/                   pure Dart: no Flutter, GetX, Hive or Dio. Unit-tested.
+    platform/               capability vocabulary and the native contracts (NetworkEngine, LocationEngine, ...)
+    <module>/               parsers, maths, models, rules (api_lab/scripting: the sandboxed JS interpreter)
+  data/
+    providers/              platform/ (MethodChannel engines, auth browser), api_lab/ (HTTP, OAuth, MCP, Postman clients)
+    repositories/<module>/  records over Hive; backup/ holds the .devfriend.zip codec and planner
+    services/<module>/      long-lived GetxServices: sessions, API Lab and Postman services, backup, speed test
+  presentation/
+    general/                init_bindings, app_frame, shell, home, tools, favorites, sessions, settings, splash
+    <module>/               Controller + Binding + GetView screens, widgets, global-search providers
+  routes/                   PageNames, appRoutes(), navigation (AppNav, SearchService), <module>_routes.dart
 android/app/src/main/kotlin/com/devcatstudios/devfriend/
   network/                  VpnService engine (packet pump, shaper, DNS, SOCKS5 relay, hev JNI)
   location/                 mock-location foreground service and route playback
@@ -70,17 +68,17 @@ android/app/src/main/jni/   hev-socks5-tunnel (MIT) + CMake build
 ios/Runner/AppDelegate.swift  iOS device bridge
 ```
 
-Layers: **View → Controller → repository / service / engine**. Views never call Hive, dio or platform channels directly.
+Layers: **presentation → data → domain**. A view talks only to its controller; controllers call repositories and services; data implements the domain contracts. Views never call Hive, dio or platform channels directly. All UI state is GetX: there is no StatefulWidget or setState. Widget-local state (text fields, toggles, animations) lives in a controller hosted by `DfLocal`.
 
-**Native contracts.** The contracts are abstract Dart classes (`lib/core/platform/contracts/`). On Android they are implemented by Kotlin plugins over `devfriend/<module>` method and event channels. On iOS, simulation features use `Unsupported*` engines that report **Not supported** with a reason. Tests use fakes (`test/helpers/fake_engines.dart`).
+**Native contracts.** The contracts are abstract Dart classes (`lib/domain/platform/contracts/`). On Android they are implemented by Kotlin plugins over `devfriend/<module>` method and event channels. On iOS, simulation features use `Unsupported*` engines that report **Not supported** with a reason. Tests use fakes (`test/helpers/fake_engines.dart`).
 
 **Capabilities.** Every capability uses one vocabulary: Available, Setup required, Running, Limited, Not supported, Interrupted. The status comes from the engine, never from assumptions. Sessions (network, location, inspector) are owned by native services and reconciled on launch and resume. **Stop All** stops every session.
 
 ### Adding a feature
 
 1. Add a route constant to `PageNames`, and to `PageNames.all`.
-2. Build the screen in `lib/features/<module>/`: controller, binding and `GetView`. Put the logic in `logic/` with unit tests.
-3. Register the `GetPage` in `<module>_routes.dart`. Add a `ToolRegistry` entry if users should be able to find it in search.
+2. Build the screen in `lib/presentation/<module>/`: controller, binding and `GetView`. Put pure logic in `lib/domain/<module>/` with unit tests, and storage in a repository under `lib/data/repositories/<module>/`.
+3. Register the `GetPage` in `lib/routes/<module>_routes.dart`. Add a `ToolRegistry` entry if users should be able to find it in search.
 4. Persist data as JSON records (`id`, `schema`, timestamps) in a `Boxes` box through a repository. Keep secrets in `HiveService.to.secure` and store only the reference in the record.
 5. Add tests. `test/app/routes_test.dart` fails if a route isn't registered.
 

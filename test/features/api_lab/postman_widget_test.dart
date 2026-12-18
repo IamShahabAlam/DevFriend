@@ -1,11 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:devfriend/app/routes/app_pages.dart';
-import 'package:devfriend/features/api_lab/data/api_workspace.dart';
-import 'package:devfriend/features/api_lab/logic/postman_cloud.dart';
-import 'package:devfriend/features/api_lab/request_editor_view.dart';
-import 'package:devfriend/features/api_lab/service/postman_service.dart';
+import 'package:devfriend/routes/app_pages.dart';
+import 'package:devfriend/data/repositories/api_lab/api_workspace.dart';
+import 'package:devfriend/domain/api_lab/postman_cloud.dart';
+import 'package:devfriend/presentation/api_lab/request_editor_view.dart';
+import 'package:devfriend/data/services/api_lab/postman_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';

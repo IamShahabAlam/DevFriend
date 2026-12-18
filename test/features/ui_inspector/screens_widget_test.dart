@@ -5,17 +5,17 @@ import 'package:flutter/material.dart' hide OverlayState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 
-import 'package:devfriend/app/routes/app_pages.dart';
-import 'package:devfriend/core/platform/contracts/inspector_engine.dart';
-import 'package:devfriend/core/sessions/session_manager.dart';
-import 'package:devfriend/features/ui_inspector/data/ui_store.dart';
-import 'package:devfriend/features/ui_inspector/logic/annotation_model.dart';
-import 'package:devfriend/features/ui_inspector/logic/image_codec.dart';
-import 'package:devfriend/features/ui_inspector/logic/measure_math.dart';
-import 'package:devfriend/features/ui_inspector/views/annotate_view.dart';
-import 'package:devfriend/features/ui_inspector/views/common.dart';
-import 'package:devfriend/features/ui_inspector/views/compare_view.dart';
-import 'package:devfriend/features/ui_inspector/views/workspace_view.dart';
+import 'package:devfriend/routes/app_pages.dart';
+import 'package:devfriend/domain/platform/contracts/inspector_engine.dart';
+import 'package:devfriend/app/service/getx_service/session_manager.dart';
+import 'package:devfriend/data/repositories/ui_inspector/ui_store.dart';
+import 'package:devfriend/domain/ui_inspector/annotation_model.dart';
+import 'package:devfriend/domain/ui_inspector/image_codec.dart';
+import 'package:devfriend/domain/ui_inspector/measure_math.dart';
+import 'package:devfriend/presentation/ui_inspector/views/annotate_view.dart';
+import 'package:devfriend/presentation/ui_inspector/views/common.dart';
+import 'package:devfriend/presentation/ui_inspector/views/compare_view.dart';
+import 'package:devfriend/presentation/ui_inspector/views/workspace_view.dart';
 
 import '../../helpers/fake_engines.dart';
 import '../../helpers/test_app.dart';

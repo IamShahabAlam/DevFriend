@@ -1,4 +1,4 @@
-import 'package:devfriend/features/api_lab/scripting/variable_template.dart';
+import 'package:devfriend/domain/api_lab/scripting/variable_template.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

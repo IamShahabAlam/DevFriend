@@ -1,9 +1,9 @@
-import 'package:devfriend/app/data_events.dart';
-import 'package:devfriend/core/storage/hive_service.dart';
-import 'package:devfriend/features/network_lab/data/net_repositories.dart';
-import 'package:devfriend/features/network_lab/logic/bandwidth.dart';
-import 'package:devfriend/features/network_lab/logic/net_draft.dart';
-import 'package:devfriend/features/network_lab/service/network_lab_service.dart';
+import 'package:devfriend/app/service/data_events.dart';
+import 'package:devfriend/app/service/getx_service/hive_service.dart';
+import 'package:devfriend/data/repositories/network_lab/net_repositories.dart';
+import 'package:devfriend/domain/network_lab/bandwidth.dart';
+import 'package:devfriend/domain/network_lab/net_draft.dart';
+import 'package:devfriend/data/services/network_lab/network_lab_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/test_app.dart';

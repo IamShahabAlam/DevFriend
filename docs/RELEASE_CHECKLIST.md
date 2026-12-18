@@ -13,9 +13,9 @@ The identifier also appears in places that must stay in step with it:
 
 - **JNI class path:** `PKGNAME=com/devcatstudios/devfriend/network` in `android/app/src/main/jni/CMakeLists.txt`. It must match the package of `HevTunnel.kt`, or the VPN engine fails to load at runtime. The build does not catch this.
 - **R8 keep rule:** `-keep class com.devcatstudios.devfriend.network.HevTunnel` in `android/app/proguard-rules.pro`.
-- **OAuth redirect scheme:** `McpOAuth.callbackScheme` in `lib/features/api_lab/engine/mcp_oauth.dart` and the `AuthRedirectActivity` intent filter in `AndroidManifest.xml`. Postman sign-in registers its client dynamically, so changing the scheme needs no change on Postman's side. A user who signed in under the old scheme just signs in again.
-- **App self-exclusion:** `devFriendPackage` in `lib/features/network_lab/views/scope_view.dart` (DevFriend keeps itself out of its own VPN).
-- **Map tile user agent:** `userAgentPackageName` in `lib/features/location_lab/widgets/loc_map.dart`.
+- **OAuth redirect scheme:** `McpOAuth.callbackScheme` in `lib/data/providers/api_lab/mcp_oauth.dart` and the `AuthRedirectActivity` intent filter in `AndroidManifest.xml`. Postman sign-in registers its client dynamically, so changing the scheme needs no change on Postman's side. A user who signed in under the old scheme just signs in again.
+- **App self-exclusion:** `devFriendPackage` in `lib/presentation/network_lab/views/scope_view.dart` (DevFriend keeps itself out of its own VPN).
+- **Map tile user agent:** `userAgentPackageName` in `lib/presentation/location_lab/widgets/loc_map.dart`.
 
 Changing the identifier makes a new app as far as the OS is concerned. A build with the old `com.example.devfriend` id installs side by side and keeps its own data.
 

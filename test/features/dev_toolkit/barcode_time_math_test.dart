@@ -1,9 +1,9 @@
 import 'package:barcode/barcode.dart';
-import 'package:devfriend/features/dev_toolkit/logic/barcode_tools.dart';
-import 'package:devfriend/features/dev_toolkit/logic/calc_tools.dart';
-import 'package:devfriend/features/dev_toolkit/logic/rational.dart';
-import 'package:devfriend/features/dev_toolkit/logic/time_tools.dart';
-import 'package:devfriend/features/dev_toolkit/logic/units.dart';
+import 'package:devfriend/domain/dev_toolkit/barcode_tools.dart';
+import 'package:devfriend/domain/dev_toolkit/calc_tools.dart';
+import 'package:devfriend/domain/dev_toolkit/rational.dart';
+import 'package:devfriend/domain/dev_toolkit/time_tools.dart';
+import 'package:devfriend/domain/dev_toolkit/units.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 

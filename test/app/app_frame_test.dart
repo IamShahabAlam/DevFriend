@@ -1,5 +1,5 @@
-import 'package:devfriend/app/app_frame.dart';
-import 'package:devfriend/features/splash/splash_overlay.dart';
+import 'package:devfriend/presentation/general/app_frame/app_frame.dart';
+import 'package:devfriend/presentation/general/splash/splash_overlay.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:devfriend/features/api_lab/scripting/js_builtins.dart' show exactToFixed, exactToPrecision;
-import 'package:devfriend/features/api_lab/scripting/script_api.dart';
+import 'package:devfriend/domain/api_lab/scripting/js_builtins.dart' show exactToFixed, exactToPrecision;
+import 'package:devfriend/domain/api_lab/scripting/script_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'script_harness.dart';

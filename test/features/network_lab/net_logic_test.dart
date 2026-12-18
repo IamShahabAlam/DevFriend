@@ -1,10 +1,10 @@
-import 'package:devfriend/core/platform/capability.dart';
-import 'package:devfriend/core/platform/contracts/network_engine.dart';
-import 'package:devfriend/features/network_lab/logic/bandwidth.dart';
-import 'package:devfriend/features/network_lab/logic/net_draft.dart';
-import 'package:devfriend/features/network_lab/logic/rules.dart';
-import 'package:devfriend/features/network_lab/logic/speed_endpoints.dart';
-import 'package:devfriend/features/network_lab/logic/speed_math.dart';
+import 'package:devfriend/domain/platform/capability.dart';
+import 'package:devfriend/domain/platform/contracts/network_engine.dart';
+import 'package:devfriend/domain/network_lab/bandwidth.dart';
+import 'package:devfriend/domain/network_lab/net_draft.dart';
+import 'package:devfriend/domain/network_lab/rules.dart';
+import 'package:devfriend/domain/network_lab/speed_endpoints.dart';
+import 'package:devfriend/domain/network_lab/speed_math.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _allAvailable = NetworkEngineSupport(

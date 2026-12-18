@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:devfriend/features/ui_inspector/logic/color_math.dart';
+import 'package:devfriend/domain/ui_inspector/color_math.dart';
 
 void main() {
   group('Colour parsing and conversion', () {

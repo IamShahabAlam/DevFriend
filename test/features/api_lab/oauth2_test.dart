@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:devfriend/core/storage/secure_store.dart';
-import 'package:devfriend/features/api_lab/engine/oauth2.dart';
+import 'package:devfriend/app/service/getx_service/secure_store.dart';
+import 'package:devfriend/data/providers/api_lab/oauth2.dart';
 
 /// Controlled fake OAuth provider on 127.0.0.1 (no real secrets, no internet).
 class FakeProvider {

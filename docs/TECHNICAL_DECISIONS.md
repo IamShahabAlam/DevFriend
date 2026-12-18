@@ -7,7 +7,7 @@ Architecture decision records (ADRs). Each one gives the context, the decision, 
 ## ADR-01: State, routing and DI: GetX instead of Riverpod + go_router
 
 - **Context.** The spec prefers Riverpod and go_router. The project was set up from the team's GetX baseline (`starter_proj_getx`), which the team already uses in production.
-- **Decision.** Keep GetX. Each screen has a `GetxController` and a `Bindings` class, with a `GetView` on top. Route names live in `PageNames`; each module registers its own `GetPage` list in `lib/features/<module>/<module>_routes.dart`. App-wide services are permanent `GetxService`s registered in `InitBindings`.
+- **Decision.** Keep GetX. Each screen has a `GetxController` and a `Bindings` class, with a `GetView` on top. Route names live in `PageNames`; each module registers its own `GetPage` list in `lib/routes/<module>_routes.dart`. App-wide services are permanent `GetxService`s registered in `InitBindings`.
 - **Why.** The team already knows it, it matches the existing baseline, and it is one package for state, DI and routing. The spec's requirements (testability, no global mutable singletons in views, deterministic navigation) are met through bindings and constructor-injected engines.
 - **Trade-off.** GetX is less strict about compile-time dependency checks than Riverpod. A routes test checks that every `PageNames` route and every registry tool route is registered.
 - **Status.** Accepted.
@@ -43,7 +43,7 @@ Architecture decision records (ADRs). Each one gives the context, the decision, 
 
 ## ADR-06: Native boundary: frozen Dart contracts and MethodChannel engines
 
-- **Decision.** Each native capability is an abstract Dart class in `lib/core/platform/contracts/`: `NetworkEngine`, `LocationEngine`, `DeviceSource` and `InspectorEngine`.
+- **Decision.** Each native capability is an abstract Dart class in `lib/domain/platform/contracts/`: `NetworkEngine`, `LocationEngine`, `DeviceSource` and `InspectorEngine`.
   - Production uses MethodChannel/EventChannel clients (`devfriend/<module>` and `devfriend/<module>/events`).
   - iOS uses `Unsupported*` engines for network, location and inspector, which report `notSupported` with a reason.
   - Tests use controllable fakes.
@@ -120,6 +120,20 @@ Architecture decision records (ADRs). Each one gives the context, the decision, 
   - **Publishing** writes one request, once, for a one-shot approval bound to the account, destination, remote version and exact payload. An ambiguous outcome is checked before another attempt is offered.
   - The Postman clients use their own Dio instances (no shared cookie jar or interceptors, redirects not followed), separate from the API testing engine.
 - **Consequences.** The Postman origins are fixed in `postman_cloud.dart`. That is the one place where an endpoint is part of the code, because it belongs to the service the user connects. Browser sign-in is US-region only (see `KNOWN_LIMITATIONS.md`).
+- **Status.** Accepted.
+
+## ADR-15: Back to the team's layer-first structure; no StatefulWidget or setState
+
+- **Context.** The project started from the team's `starter_proj_getx` layout (commit `init`): `lib/app/{config,service,utils}`, `lib/data/{models,providers,repositories}`, `lib/presentation/<module>/`, `lib/routes/`. The `phase1` commit removed that layout and moved everything to a feature-first one (`lib/core/`, `lib/features/<module>/`). ADR-02 and ADR-03 justified dropping the backend-only parts (login, `APIProvider`, TLS override, SharedPreferences). Nothing justified changing the folder layout; it was done to give each module one folder during the parallel build, and was never put up for approval. The team rule of GetX-only state (no StatefulWidget, no setState) was not written in `CLAUDE.md`, and 35 StatefulWidgets, 72 setState calls and 8 StatefulBuilders crept in.
+- **Decision.**
+  - Return to the team's layer-first layout and add a domain layer. Modules stay grouped inside each layer.
+    - `lib/domain/<module>/`: pure Dart logic and models; `lib/domain/platform/`: the native contracts and the capability vocabulary. No Flutter, GetX, Hive or Dio imports.
+    - `lib/data/repositories/<module>/` (Hive), `lib/data/providers/` (platform channels, HTTP/OAuth/MCP clients), `lib/data/services/<module>/` (long-lived GetxServices that own sessions and orchestrate engines and repositories).
+    - `lib/presentation/<module>/` and `lib/presentation/general/` (shell, home, settings, init bindings): controllers, bindings, views, widgets and global-search providers.
+    - `lib/routes/`, `lib/app/config/`, `lib/app/service/{getx_service,service_handler}/`, `lib/app/utils/{custom_functions,custom_widgets}/`, as in the starter.
+  - All UI state is GetX. Widget-local state uses `DfLocal<C>` (`lib/app/utils/custom_widgets/df_local.dart`), a GetBuilder with a controller owned by the widget: `onInit` on mount, `onClose` on unmount, `didUpdate` for new parent values. Routed screens use `GetView` with a Binding.
+  - The starter parts that ADR-02/03/05 removed stay removed; the app still has no backend.
+- **Verification.** The move was done by script (`git mv` plus import rewriting) with no code changes. `flutter analyze` was clean and all 765 tests passed before and after each step.
 - **Status.** Accepted.
 
 ## Open items for the product owner

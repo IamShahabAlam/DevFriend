@@ -1,13 +1,13 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:devfriend/core/platform/contracts/device_source.dart';
-import 'package:devfriend/features/device_lab/logic/apps_filter.dart';
-import 'package:devfriend/features/device_lab/logic/dev_shortcuts.dart';
-import 'package:devfriend/features/device_lab/logic/device_format.dart';
-import 'package:devfriend/features/device_lab/logic/device_report.dart';
-import 'package:devfriend/features/device_lab/logic/touch_grid.dart';
-import 'package:devfriend/features/device_lab/logic/wav_tone.dart';
+import 'package:devfriend/domain/platform/contracts/device_source.dart';
+import 'package:devfriend/domain/device_lab/apps_filter.dart';
+import 'package:devfriend/domain/device_lab/dev_shortcuts.dart';
+import 'package:devfriend/domain/device_lab/device_format.dart';
+import 'package:devfriend/domain/device_lab/device_report.dart';
+import 'package:devfriend/domain/device_lab/touch_grid.dart';
+import 'package:devfriend/domain/device_lab/wav_tone.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 DeviceField fld(String key, Object? value, {String? unit, FieldSource source = FieldSource.system, bool sensitive = false, String label = 'L', String? note}) =>

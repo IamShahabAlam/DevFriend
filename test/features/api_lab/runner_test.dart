@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:devfriend/features/api_lab/logic/runner.dart';
+import 'package:devfriend/domain/api_lab/runner.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 RunnerStepResult ok(String id, {int? status = 200, int failed = 0, String? errorKind}) => RunnerStepResult(

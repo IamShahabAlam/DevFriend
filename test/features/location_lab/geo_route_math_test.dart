@@ -2,9 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:devfriend/core/platform/contracts/location_engine.dart';
-import 'package:devfriend/features/location_lab/logic/geo.dart';
-import 'package:devfriend/features/location_lab/logic/route_math.dart';
+import 'package:devfriend/domain/platform/contracts/location_engine.dart';
+import 'package:devfriend/domain/location_lab/geo.dart';
+import 'package:devfriend/domain/location_lab/route_math.dart';
 
 /// Point [m] metres east of (0, 0) along the equator.
 RoutePoint eq(double m, {int dwell = 0, int? t}) => RoutePoint(0, Geo.deg(m / Geo.earthRadiusM), dwellSec: dwell, timeMs: t);

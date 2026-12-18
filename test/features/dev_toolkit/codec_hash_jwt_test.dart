@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:devfriend/core/utils/ids.dart';
-import 'package:devfriend/features/dev_toolkit/logic/codec_tools.dart';
-import 'package:devfriend/features/dev_toolkit/logic/hash_tools.dart';
-import 'package:devfriend/features/dev_toolkit/logic/jwt_tools.dart';
+import 'package:devfriend/app/utils/custom_functions/ids.dart';
+import 'package:devfriend/domain/dev_toolkit/codec_tools.dart';
+import 'package:devfriend/domain/dev_toolkit/hash_tools.dart';
+import 'package:devfriend/domain/dev_toolkit/jwt_tools.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 String _b64url(Object json) => base64Url.encode(utf8.encode(jsonEncode(json))).replaceAll('=', '');

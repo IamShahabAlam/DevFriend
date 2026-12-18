@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 
-import 'package:devfriend/app/routes/app_pages.dart';
-import 'package:devfriend/core/platform/capability.dart';
-import 'package:devfriend/core/platform/contracts/inspector_engine.dart';
-import 'package:devfriend/core/sessions/session_manager.dart';
-import 'package:devfriend/features/ui_inspector/data/ui_store.dart';
+import 'package:devfriend/routes/app_pages.dart';
+import 'package:devfriend/domain/platform/capability.dart';
+import 'package:devfriend/domain/platform/contracts/inspector_engine.dart';
+import 'package:devfriend/app/service/getx_service/session_manager.dart';
+import 'package:devfriend/data/repositories/ui_inspector/ui_store.dart';
 
 import '../../helpers/fake_engines.dart';
 import '../../helpers/test_app.dart';

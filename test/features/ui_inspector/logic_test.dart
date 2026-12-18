@@ -3,10 +3,10 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
-import 'package:devfriend/features/ui_inspector/logic/annotation_model.dart';
-import 'package:devfriend/features/ui_inspector/logic/image_codec.dart';
-import 'package:devfriend/features/ui_inspector/logic/measure_math.dart';
-import 'package:devfriend/features/ui_inspector/logic/pixel_diff.dart';
+import 'package:devfriend/domain/ui_inspector/annotation_model.dart';
+import 'package:devfriend/domain/ui_inspector/image_codec.dart';
+import 'package:devfriend/domain/ui_inspector/measure_math.dart';
+import 'package:devfriend/domain/ui_inspector/pixel_diff.dart';
 
 RgbaImage solid(int w, int h, {int r = 10, int g = 20, int b = 30, String name = 'x'}) {
   final bytes = Uint8List(w * h * 4);

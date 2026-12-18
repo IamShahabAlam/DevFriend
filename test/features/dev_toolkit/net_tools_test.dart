@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:devfriend/features/dev_toolkit/logic/net_tools.dart';
+import 'package:devfriend/domain/dev_toolkit/net_tools.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// All tests here are offline: canned DNS bytes and loopback servers on this machine only.
