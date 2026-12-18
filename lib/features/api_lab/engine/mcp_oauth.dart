@@ -122,7 +122,7 @@ class McpOAuth {
   }
 
   /// Private-use URI scheme redirect (RFC 8252 §7.1) in reverse-domain form of the app id.
-  static const callbackScheme = 'com.example.devfriend';
+  static const callbackScheme = 'com.devcatstudios.devfriend';
   static const redirectPath = '/oauth2redirect/postman';
   static const redirectUri = '$callbackScheme:$redirectPath';
   static const clientName = 'DevFriend';

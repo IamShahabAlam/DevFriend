@@ -4,14 +4,14 @@ The phases are defined in `IMPLEMENTATION_PLAN.md`.
 
 | Phase | Status | Notes |
 |---|---|---|
-| 0. Discovery and feasibility | Done | ADR-01..13 in `TECHNICAL_DECISIONS.md`. |
+| 0. Discovery and feasibility | Done | ADR-01..14 in `TECHNICAL_DECISIONS.md`. |
 | 1. Foundation | Done | Theme, storage, shell, registry, search, sessions, settings, native contracts, test harness. |
 | 2. Core modules (Dart) | Done | All six modules, with routes and tests. |
 | 3. Native engines (Android) | Done, device verification pending | VPN engine (with hev-socks5-tunnel), mock location service, overlay and capture service, device bridge. They compile and package into the APK. Real-device checks are pending. |
 | 4. iOS | Code written, not built | Needs macOS and Xcode. Network, location and overlay show honest Not supported states. |
 | 5. Shared data | Done | `.devfriend.zip` backup and restore, storage usage, clear and reset, retention limits. |
 | 6. Hardening and QA | Done for automated tests | Full suite passes; 320 px / 200% text checks run per module. See `TESTING_REPORT.md`. |
-| 7. Release preparation | Partly done | Release APK builds with R8. Still to do: application id, signing keystore, store-policy declarations (`KNOWN_LIMITATIONS.md`). |
+| 7. Release preparation | Partly done | Release APK builds with R8. App id `com.devcatstudios.devfriend` set on Android and iOS; release signing is read from `android/key.properties`; draft Play declarations are in `RELEASE_CHECKLIST.md`. Still to do: create the keystore, Apple team and App ID, and submit the store declarations. |
 
 ## Log
 
@@ -36,3 +36,12 @@ The phases are defined in `IMPLEMENTATION_PLAN.md`.
   - Registry: Network Lab is now findable for intermittent, domain-blocking and DNS-failure searches (NET-08..10).
   - Wrote `FEATURE_COMPLETION_MATRIX.md`, `TESTING_REPORT.md`, `KNOWN_LIMITATIONS.md` and `CHANGELOG.md`.
 - Release APK (x86_64) smoke-tested on the emulator: it launches, all six modules open, native engines report real capability states, no crashes. Full suite: 704 passed. `flutter analyze`: no issues.
+
+### 2026-12-16 to 2026-12-17
+- API Lab: optional Postman account connection (ADR-14). API key (US/EU) or browser sign-in through Postman's remote MCP server with OAuth 2.1 + PKCE; workspace pull sync with conflict and remote-deletion marking; confirmed single-request publish; revoke and delete on disconnect. Auth browser bridges on Android (`AuthRedirectActivity`) and iOS (`ASWebAuthenticationSession`). New `api_postman` box and opt-in backup scope.
+
+### 2026-12-18
+- Vendored hev-socks5-tunnel into the repository. It had been a local nested git checkout with submodules, so it was never committed and a fresh clone could not build the network engine. Same pinned versions, unmodified source; only the nested `.git` metadata was removed.
+- Release identity: `com.devcatstudios.devfriend` on Android (application id, namespace, Kotlin packages in `main` and `debug`, JNI `PKGNAME`, R8 rule, intent actions, OAuth redirect scheme) and iOS (Runner and RunnerTests bundle ids). Android release signing is read from `android/key.properties`, with the debug key as fallback. Added `RELEASE_CHECKLIST.md` with signing steps and draft Play declarations.
+- Docs brought up to date with the Postman work (README, CHANGELOG, matrix, limitations, ADR-14).
+- Full suite: 765 passed. `flutter analyze`: no issues. Release APK built and inspected (package name, JNI class path on all ABIs, R8 kept class). Not yet run on a device or emulator with the new id.

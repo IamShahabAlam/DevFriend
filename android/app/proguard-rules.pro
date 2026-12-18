@@ -9,4 +9,4 @@
 
 # hev-socks5-tunnel registers its JNI natives on this class by name (JNI_OnLoad -> FindClass/RegisterNatives).
 # HevTunnel is also annotated @Keep; this rule documents the requirement next to the other native bindings.
--keep class com.example.devfriend.network.HevTunnel { *; }
+-keep class com.devcatstudios.devfriend.network.HevTunnel { *; }

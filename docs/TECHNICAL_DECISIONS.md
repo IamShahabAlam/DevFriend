@@ -16,7 +16,7 @@ Architecture decision records (ADRs). Each one gives the context, the decision, 
 
 - **Context.** The baseline shipped a login flow, an `APIProvider` and an auth repository. The spec forbids a mandatory backend, account or remote database (§1.5).
 - **Decision.** Remove the login, auth, API-provider and backend-config layers. All data is local.
-- **Status.** Accepted.
+- **Status.** Accepted. Connecting a user's own Postman account is optional and covered by ADR-14. It is not a DevFriend account.
 
 ## ADR-03: Removed the accept-all-certificates `HttpOverrides`
 
@@ -106,11 +106,27 @@ Architecture decision records (ADRs). Each one gives the context, the decision, 
 - **Decision.** No `QUERY_ALL_PACKAGES`. Installed-app lists use the launcher-intent `<queries>` element, so they show only launcher-visible apps (documented in the app). Permissions are requested only when they are needed, and denial is handled on every screen. Cloud backup and device transfer are disabled (`data_extraction_rules.xml`, `allowBackup=false`).
 - **Status.** Accepted.
 
+## ADR-14: Optional Postman account connection
+
+- **Context.** Users keep their collections in Postman and want them on the phone without exporting files. ADR-02 rules out a DevFriend account or backend. It does not rule out the user connecting their own account on a service they already use.
+- **Decision.**
+  - **Optional and user-started.** API Lab can connect to the user's Postman account. Nothing is contacted until the user connects, and file import keeps working without an account. DevFriend still has no backend and no account of its own.
+  - **Two transports behind one interface** (`PostmanTransport`):
+    - REST with a Postman API key, sent only to the documented origin of the chosen region (`api.postman.com` or `api.eu.postman.com`).
+    - Postman's remote MCP server with browser sign-in, called as typed tool calls with no LLM involved. Only allow-listed tools are called. Read operations refuse a tool that is not annotated read-only.
+  - **Browser sign-in follows the MCP authorization spec.** It uses protected resource metadata (RFC 9728), authorization server discovery with an issuer check, dynamic client registration as a public native client (RFC 7591), and authorization code with PKCE S256 in the system browser. The redirect is a private-use scheme (RFC 8252) equal to the app id. Requests carry the `resource` indicator (RFC 8707). No client secret is embedded, and the app never sees the password.
+  - **Credentials** live only in secure storage (`devfriend.secret.api.<uuid>`). They are revoked where the server supports it and deleted on disconnect, and are never included in a backup.
+  - **Sync only reads** and never overwrites a local change.
+  - **Publishing** writes one request, once, for a one-shot approval bound to the account, destination, remote version and exact payload. An ambiguous outcome is checked before another attempt is offered.
+  - The Postman clients use their own Dio instances (no shared cookie jar or interceptors, redirects not followed), separate from the API testing engine.
+- **Consequences.** The Postman origins are fixed in `postman_cloud.dart`. That is the one place where an endpoint is part of the code, because it belongs to the service the user connects. Browser sign-in is US-region only (see `KNOWN_LIMITATIONS.md`).
+- **Status.** Accepted.
+
 ## Open items for the product owner
 
-1. Final application id (currently `com.example.devfriend`) and the release signing keystore. Keys are never committed.
+1. Release signing: create the upload keystore and `android/key.properties`, and the Apple team and App ID. The identifier `com.devcatstudios.devfriend` is set on both platforms. Keys are never committed. See `RELEASE_CHECKLIST.md`.
 2. Speed-test default provider (ADR-10).
 3. Map tile provider (ADR-09).
 4. Script-runtime scope (ADR-08).
 5. External endpoints offered in Dev Toolkit (DNS resolver presets) and Device Lab (public-IP lookup). All are user-triggered and disclosed before use.
-6. Play Store policy declarations for VpnService, the special-use foreground service and the mock-location app role.
+6. Play Store policy declarations for VpnService and the location, media-projection and special-use foreground services (draft answers in `RELEASE_CHECKLIST.md`).

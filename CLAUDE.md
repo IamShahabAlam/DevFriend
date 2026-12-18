@@ -10,7 +10,7 @@ DevFriend is a local-first developer toolkit for phones, built with Flutter and 
 - `lib/core/`: theme and tokens, storage (`HiveService`, `Boxes`, `CacheField`, `SecureStore`), native contracts and channel engines, `SessionManager`, shared widgets (`Df*`) and utils (`Format`, `Ids`, `SafeZip`).
 - `lib/app/`: `InitBindings`, routes (`PageNames` + `appRoutes()`), `ToolRegistry`, stores, search, backup, `DataEvents`.
 - `lib/features/<module>/`: screens (Controller + Binding + `GetView`), `logic/` (pure Dart, unit-tested), `data/` (repositories), `<module>_routes.dart` (GetPages and `register<Module>Services()`).
-- Native code: `android/app/src/main/kotlin/com/example/devfriend/<module>/`, plus the Swift device bridge in `ios/Runner/`.
+- Native code: `android/app/src/main/kotlin/com/devcatstudios/devfriend/<module>/`, plus the Swift device bridge in `ios/Runner/`.
 
 ## Platforms
 - Only Android and iOS are targeted. Do not edit, update or add code under `web/`, `linux/`, `macos/` or `windows/`, and don't add platform-specific work for them. Leave changes that Flutter tooling generates there (plugin registrants, icons) alone, and don't include them in commits unless the user asks.

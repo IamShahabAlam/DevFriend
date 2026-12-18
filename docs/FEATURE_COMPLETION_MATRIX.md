@@ -72,8 +72,8 @@ Every feature ID in the master spec (`coverage.json`, 86 features), its status i
 
 | ID | Feature | Status | Evidence / notes |
 |---|---|---|---|
-| API-01 | Postman import/export | Done | v2.0/v2.1 import and v2.1 export; fixtures in `features/api_lab/fixtures/postman`; `api_lab_widget_test.dart` (import preview and commit). |
-| API-02 | Environments and globals | Done | Import, active environment; secret values go to secure storage only (`api_lab_widget_test.dart`: "environment secrets are masked…"). |
+| API-01 | Postman import/export | Done | v2.0/v2.1 import and v2.1 export; fixtures in `features/api_lab/fixtures/postman`; `api_lab_widget_test.dart` (import preview and commit). Optional Postman account connection (ADR-14): API key or browser sign-in, workspace pull sync with conflict marking, confirmed single-request publish; `postman_service_test.dart`, `postman_engines_test.dart` (REST and MCP transports, OAuth discovery/PKCE/redirect checks), `postman_widget_test.dart`. Browser sign-in against the real Postman service is a pending device check. |
+| API-02 | Environments and globals | Done | Import, active environment; secret values go to secure storage only (`api_lab_widget_test.dart`: "environment secrets are masked…"). Environments and workspace globals also arrive through Postman sync. |
 | API-03 | Bulk import / portable backup | Done | Multi-file and ZIP import through `SafeZip`; `.devfriend.zip` backup in `app/backup_test.dart`. |
 | API-04 | Alternative imports | Done | `curl_test.dart`, `openapi_test.dart` (OpenAPI 3.0/3.1, Swagger 2.0, safe YAML, cyclic refs). Every import is reviewed before saving. |
 | API-05 | Collection workspace | Done | Nested folders, move, reorder, search, favorites, recents (`api_workspace.dart`). |

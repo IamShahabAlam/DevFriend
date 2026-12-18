@@ -1,0 +1,12 @@
+# Template for release signing. Copy to android/key.properties (gitignored) and fill in.
+# Never commit key.properties or the keystore. Back the keystore up somewhere safe: if you use
+# Play App Signing it is your upload key; without it, losing the key means you cannot update the app.
+#
+# Create the keystore once (keytool ships with the JDK in Android Studio):
+#   keytool -genkeypair -v -keystore C:/keys/devfriend-upload.jks -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+#
+# storeFile is an absolute path, or a path relative to android/app/. Keep the keystore outside the repo.
+storePassword=CHANGE_ME
+keyPassword=CHANGE_ME
+keyAlias=upload
+storeFile=C:/keys/devfriend-upload.jks

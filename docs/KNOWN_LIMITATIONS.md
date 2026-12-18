@@ -55,6 +55,12 @@ iOS has no public API for the following, so they show **Not supported** with the
 - **Auth types not supported:** Digest, Hawk, AWS Signature, NTLM, Akamai EdgeGrid, OAuth 1.0. An imported request using one of them is flagged before sending; the auth is never dropped silently.
 - **Protocols (API-16, "Later"):** WebSocket, gRPC and GraphQL subscriptions are not supported. Plain GraphQL over HTTP works as a normal request.
 - **TLS validation is always on.** There is no option to accept invalid certificates (spec security rule).
+- **Postman connection (optional).**
+  - Sync is one-way, from Postman to the phone. It imports collections, environments and workspace globals from the workspaces you select. Local edits are kept; a request changed on both sides is marked as a conflict, and a record deleted in Postman is marked, not deleted.
+  - Writing back is limited to one request at a time (update or create), and only after you confirm the exact change. Folders, collections, environments, examples and deletions are never pushed. A failed or unconfirmed save is not retried automatically.
+  - Browser sign-in works for the US data region only, because Postman's EU MCP server accepts API keys only. EU accounts connect with an API key.
+  - Postman's monthly API quota and rate limits apply to the account. When they are reached, sync stops and says why.
+  - Credentials are never included in a backup. After restoring, connect again.
 
 ### Dev Toolkit
 
@@ -66,9 +72,9 @@ iOS has no public API for the following, so they show **Not supported** with the
 
 These are also listed in `TECHNICAL_DECISIONS.md`.
 
-1. **Release identity.** The application id is still `com.example.devfriend`, and the release build is signed with the debug key. A real keystore and the final id must be set before distribution. Keys are never committed.
+1. **Release signing keys.** The identifier is now `com.devcatstudios.devfriend` on Android and iOS, and the build reads release signing from `android/key.properties`. The upload keystore, the Apple team and the App ID still have to be created (`RELEASE_CHECKLIST.md`). Until then, release builds are signed with the debug key. Keys are never committed.
 2. **Speed-test provider (ADR-10).** Cloudflare is suggested and disclosed to the user, but needs approval.
 3. **Map tiles (ADR-09) and geocoding.** No provider is bundled.
 4. **Script subset scope (ADR-08).**
-5. **Store policy.** Play declarations are needed for `VpnService`, the special-use foreground service, the mock-location role and the overlay permission.
+5. **Store policy.** Play declarations are needed for `VpnService` and the location, media-projection and special-use foreground services. Draft answers are in `RELEASE_CHECKLIST.md`.
 6. **Dependency pin.** `permission_handler_android` is pinned to 13.0.1, because 14.x needs Android Gradle Plugin 9. Remove the override after upgrading AGP.

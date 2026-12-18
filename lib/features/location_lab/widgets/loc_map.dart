@@ -172,7 +172,7 @@ class LocMap extends StatelessWidget {
           urlTemplate: url,
           // `{s}` is the conventional a/b/c subdomain placeholder; flutter_map needs the list explicitly.
           subdomains: url.contains('{s}') ? const ['a', 'b', 'c'] : const [],
-          userAgentPackageName: 'com.example.devfriend',
+          userAgentPackageName: 'com.devcatstudios.devfriend',
           maxNativeZoom: 19,
         ),
         if (fences.isNotEmpty)

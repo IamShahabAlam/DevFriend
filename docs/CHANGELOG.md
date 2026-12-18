@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Release identity
+- The app id is now `com.devcatstudios.devfriend` on Android (application id, namespace and Kotlin packages) and iOS (bundle id). The JNI class path, R8 keep rule and OAuth redirect scheme follow it. Builds with the old `com.example.devfriend` id are a separate app and keep their own data.
+- Android release builds are signed from `android/key.properties` (template: `android/key.properties.example`). Without it they fall back to the debug key and Gradle prints a warning.
+- New `docs/RELEASE_CHECKLIST.md`: signing steps for both platforms and draft Play Console declarations.
+
+### Build
+- The hev-socks5-tunnel source (2.21.0, with lwIP, yaml, hev-task-system and hev-socks5-core) is now committed in the repository instead of being a local nested checkout, so a fresh clone builds the Network Lab engine.
+
+### API Lab: Postman connection (optional)
+- Connect a Postman account with an API key (US or EU region) or browser sign-in (US region). Sign-in uses the system browser (Android: default browser with a private-use-scheme redirect; iOS: `ASWebAuthenticationSession`) and OAuth 2.1 with PKCE against Postman's remote MCP server. Neither route embeds a web view.
+- Choose workspaces to sync. Sync imports collections, environments and workspace globals, only ever reads, keeps local changes, and marks conflicts and remote deletions instead of overwriting them.
+- Publish one request back to Postman, as an update or a new request, after confirming the exact change. Only the changed fields are sent, and nothing is retried automatically.
+- Credentials are kept in secure storage only, and are revoked and deleted on disconnect. Disconnecting can also remove that account's synced data.
+- New opt-in backup scope, "Postman sync state", which never includes credentials. Search finds the Postman screen under "postman", "sync" and "workspace".
+
 ## 1.0.0 (build 1): first feature-complete build, not yet released
 
 The first complete build of DevFriend. Real-device and iOS verification are still pending (`TESTING_REPORT.md`), and the release identity and signing are not configured (`KNOWN_LIMITATIONS.md`).

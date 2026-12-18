@@ -4,7 +4,7 @@ import '../../../core/platform/contracts/location_engine.dart';
 import 'geo.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────────
-// SHARED PLAYBACK ALGORITHM (identical in `android/app/src/main/kotlin/com/example/devfriend/location/
+// SHARED PLAYBACK ALGORITHM (identical in `android/app/src/main/kotlin/com/devcatstudios/devfriend/location/
 // RouteMath.kt`; change both together).
 //
 // 1. Plan: consecutive points closer than 0.01 m are merged (their dwell seconds are summed, capped at

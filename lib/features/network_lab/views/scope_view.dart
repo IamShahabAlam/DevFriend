@@ -11,7 +11,7 @@ import '../../../core/widgets/df_page.dart';
 import '../service/network_lab_service.dart';
 
 /// DevFriend's own package: excluded from shaping by default so its controls stay reachable.
-const devFriendPackage = 'com.example.devfriend';
+const devFriendPackage = 'com.devcatstudios.devfriend';
 
 class ScopeController extends GetxController {
   final svc = NetworkLabService.to;

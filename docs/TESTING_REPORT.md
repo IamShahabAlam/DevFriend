@@ -1,15 +1,15 @@
 # DevFriend: testing report
 
-Test date: 2026-12-15. Environment: Windows 10, Flutter 3.38.7 / Dart 3.10.7, Android emulator `Pixel_8_API_36` (Android 16, x86_64). No physical device or macOS machine was available.
+Test date: 2026-12-15, automated checks rerun 2026-12-18 after the Postman connection and the app id change. Environment: Windows 10, Flutter 3.38.7 / Dart 3.10.7, Android emulator `Pixel_8_API_36` (Android 16, x86_64). No physical device or macOS machine was available.
 
 ## Summary
 
 | Check | Result |
 |---|---|
-| `flutter analyze` | No issues found |
-| `flutter test` (whole project) | **704 passed, 0 failed** (4 min 42 s) |
-| Android release APK (x86_64, R8) | Built (77.7 MB) |
-| Emulator smoke test (release build) | Passed: all six modules open, no crashes |
+| `flutter analyze` | No issues found (2026-12-18) |
+| `flutter test` (whole project) | **765 passed, 0 failed** (3 min 6 s, 2026-12-18). It was 704 on 2026-12-15; the Postman tests account for the rest. |
+| Android release APK (R8) | Built (78.5 MB, 2026-12-18) as `com.devcatstudios.devfriend`. Checked in the APK: the network engine library registers its natives on `com/devcatstudios/devfriend/network/HevTunnel` for all three ABIs, R8 kept that class, and no `com.example.devfriend` reference remains. |
+| Emulator smoke test (release build) | Passed on 2026-12-15 with the old app id. Not repeated after the rename (no emulator was running). |
 | Real Android device | **Pending** |
 | iOS build and device | **Pending** (needs macOS and Xcode) |
 
@@ -24,6 +24,7 @@ All tests run without the internet: HTTP, DNS, TLS and ping tests use loopback s
 | Location Lab | 4 files in `features/location_lab/` | Route maths (distance, interpolation, dwell, deviation), geofence enter/exit, GPX/KML parse/export including malformed files, screen flows. |
 | Device Lab | 3 files in `features/device_lab/` | Field sources and Restricted values, report generation, app filtering, touch grid, tone generation, screens. |
 | API Lab | 9 files in `features/api_lab/` | cURL and OpenAPI parsing, Postman fixtures, assertions, comparison, cookie jar, OAuth 2.0 (PKCE, refresh), the HTTP engine on real sockets (cancellation, timeout, redirects, size caps), runner, and 10 widget tests (import review and commit, a real request through the editor with history redaction, response tabs and masking, environment secrets kept out of Hive, encrypted drafts, runner confirmation, 320 px layouts). |
+| API Lab: Postman connection | `postman_engines_test.dart`, `postman_service_test.dart`, `postman_widget_test.dart` (fakes in `postman_fakes.dart`) | REST transport pinned to the regional origin (no redirects, reads back off, writes never retried). MCP client: initialize, sessions, pagination, SSE, schema-checked arguments. OAuth: discovery, registration, PKCE S256, state, resource, exact redirect, cancel and denial. The service flows run over both transports: pull sync with exact values, conflicts and remote deletions never overwrite local work, confirmed single publish (a double tap writes once), offline/401/403/429/quota without lost drafts, ambiguous writes checked rather than duplicated, account isolation, disconnect and revoke. |
 | API Lab scripts | 8 files in `features/api_lab/scripting/` (199 tests) | Language subset, built-ins, `pm` API, Chai assertions, unsupported-API detection, step/allocation/time budgets, isolate kill on runaway regex, sandbox escapes (`Function` constructor, `eval`, prototype pollution), variable templating. |
 | UI Inspector | 5 files in `features/ui_inspector/` | Colour maths and WCAG contrast, colour history (50, deduplicated), annotation model, screenshot screens, overlay session lifecycle including Stop All and native interruption. |
 | Dev Toolkit | 7 files in `features/dev_toolkit/` | Codecs, hashes, JWT, UUID, JSON, diff, regex, barcodes and check digits, time zones, exact calculators, units, DNS wire format, TLS against throwaway localhost certificates, image tools, snippets with secure storage, screens. |
@@ -79,6 +80,7 @@ None of these can be done on an emulator in this environment. None has been clai
 | Location Lab | Mock location consumed by Google Maps and a test app, route playback with the screen off, fused vs GPS provider behaviour, Stop All and process death. |
 | UI Inspector | Overlay over other apps, MediaProjection consent flow, picker accuracy on a known colour, behaviour with `FLAG_SECURE` apps, rotation. |
 | Device Lab | Values against Settings → About on two vendors, camera, microphone, speaker and sensors on hardware. |
-| API Lab | OAuth 2.0 PKCE with the system browser and loopback redirect against a real identity provider. |
+| API Lab | OAuth 2.0 PKCE with the system browser and loopback redirect against a real identity provider. Postman: browser sign-in (Android redirect to `com.devcatstudios.devfriend:/oauth2redirect/postman`, iOS `ASWebAuthenticationSession`), API-key connect in the US and EU regions, sync of a real workspace, one confirmed publish, disconnect and revoke. |
+| Release identity | Install the `com.devcatstudios.devfriend` build. Start a Network Lab simulation, which confirms the renamed JNI class loads. Check that the mock-location and overlay services start under the new package. |
 | Dev Toolkit | Camera QR/barcode scanning, OCR on photos, ICMP availability by vendor. |
 | iOS | Build, launch, device bridge values, Not supported states, screenshot tools, Keychain persistence. |

@@ -51,9 +51,9 @@ file(GLOB_RECURSE HEV_SRC CONFIGURE_DEPENDS ${HEV}/src/*.c)
 add_library(hev-socks5-tunnel SHARED ${HEV_SRC})
 target_include_directories(hev-socks5-tunnel PRIVATE ${HEV}/src ${HEV}/src/misc ${HEV}/src/core/include)
 target_compile_options(hev-socks5-tunnel PRIVATE ${DF_COMMON_FLAGS})
-# JNI natives are registered on com.example.devfriend.network.HevTunnel (see hev-jni.c PKGNAME/CLSNAME).
+# JNI natives are registered on com.devcatstudios.devfriend.network.HevTunnel (see hev-jni.c PKGNAME/CLSNAME).
 target_compile_definitions(hev-socks5-tunnel PRIVATE
   ANDROID FD_SET_DEFINED SOCKLEN_T_DEFINED ENABLE_LIBRARY COMMIT_ID="74a76b9"
-  PKGNAME=com/example/devfriend/network CLSNAME=HevTunnel)
+  PKGNAME=com/devcatstudios/devfriend/network CLSNAME=HevTunnel)
 target_link_libraries(hev-socks5-tunnel PRIVATE df_yaml df_lwip df_hts log)
 target_link_options(hev-socks5-tunnel PRIVATE -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384)

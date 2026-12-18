@@ -7,11 +7,11 @@ DevFriend is an everyday development and testing companion for Android and iOS p
 | **Network Lab** | Speed test, network monitor and saved profiles. On Android it also simulates network conditions per app through a local VPN: bandwidth caps, latency, jitter, loss, offline, intermittent, and domain or DNS failure. |
 | **Location Lab** | Mock GPS (static and route playback, Android), route simulator, geofence tester, saved places and routes, GPX/KML import and export. |
 | **Device Lab** | Device overview with a source label on every value, developer settings shortcuts, hardware tests, apps and permissions, shareable diagnostic report. |
-| **API Lab** | A mobile HTTP client compatible with Postman. Imports Postman v2.0/v2.1, cURL and OpenAPI/Swagger. Has environments, variables, auth (including OAuth 2.0 with PKCE), a response viewer, collection runner, history, response comparison, native assertions and sandboxed scripts. |
+| **API Lab** | A mobile HTTP client compatible with Postman. Imports Postman v2.0/v2.1, cURL and OpenAPI/Swagger, or optionally connects to your Postman account to sync workspaces and publish single requests back. Has environments, variables, auth (including OAuth 2.0 with PKCE), a response viewer, collection runner, history, response comparison, native assertions and sandboxed scripts. |
 | **UI Inspector** | Floating toolbox over other apps on Android (ruler, grid, colour picker, magnifier). Screenshot tools on both platforms: measure, sample colours, reference overlay, contrast checker, compare, annotate. |
 | **Dev Toolkit** | 19 offline-first utilities: JSON, Base64, URL, regex, diff, QR, barcode, JWT, UUID, hashing, time zones, calculators, unit converter, ping, DNS, TLS, image tools, OCR and snippets. |
 
-There is no backend, account or telemetry. Data stays on the device, in Hive (encrypted boxes for sensitive data) and in the OS secure storage. The app contacts the network only when you run something that needs it, and tells you which host it will contact.
+There is no DevFriend backend, account or telemetry. Connecting your own Postman account is optional (ADR-14). Data stays on the device, in Hive (encrypted boxes for sensitive data) and in the OS secure storage. The app contacts the network only when you run something that needs it, and tells you which host it will contact.
 
 ## Requirements
 
@@ -30,7 +30,9 @@ flutter test           # unit, widget and integration-style tests
 flutter run            # Android device or emulator, or iOS on macOS
 ```
 
-The first Android build compiles the native network engine (hev-socks5-tunnel) for arm64-v8a, armeabi-v7a and x86_64, which takes a few minutes.
+The first Android build compiles the native network engine (hev-socks5-tunnel) for arm64-v8a, armeabi-v7a and x86_64, which takes a few minutes. Its source, with its submodules, is vendored in `android/app/src/main/jni/hev-socks5-tunnel/`, so a plain clone builds.
+
+**Release builds.** The app id is `com.devcatstudios.devfriend` on Android and iOS. To sign Android releases, copy `android/key.properties.example` to `android/key.properties` and point it at the upload keystore. Without that file, release builds use the debug key. See `docs/RELEASE_CHECKLIST.md`.
 
 ## Architecture
 
@@ -59,7 +61,7 @@ lib/
       logic/                pure Dart (parsers, maths, engines), unit-tested
       data/                 repositories over Hive
       *_view.dart           Controller + Binding + GetView
-android/app/src/main/kotlin/com/example/devfriend/
+android/app/src/main/kotlin/com/devcatstudios/devfriend/
   network/                  VpnService engine (packet pump, shaper, DNS, SOCKS5 relay, hev JNI)
   location/                 mock-location foreground service and route playback
   device/                   device information bridge
@@ -89,8 +91,11 @@ Layers: **View → Controller → repository / service / engine**. Views never c
 - **Settings → Storage.** Shows usage by module, and lets you clear history, delete a module's data, or reset everything (running sessions are stopped first).
 - **Settings → Backup & restore.** Saves or restores a versioned `.devfriend.zip` with checksums. Secret values, cookies and keys are never included; sensitive scopes are opt-in. You choose Keep both, Replace or Skip for items that already exist, and an interrupted restore is rolled back.
 - **No cloud backup.** Cloud backup and device-transfer are disabled. There is no telemetry or crash upload.
+- **Postman (optional).** The API key or sign-in tokens live only in secure storage, go only to Postman's documented origin for the chosen region, and are revoked and deleted on disconnect. Sync only reads, and a request is written back only after you confirm the exact change. Postman sync state is an opt-in backup scope, and credentials are never backed up.
 
 ## Documentation
+
+All in `docs/`.
 
 | File | Contents |
 |---|---|
@@ -100,6 +105,7 @@ Layers: **View → Controller → repository / service / engine**. Views never c
 | `DEVELOPMENT_PROGRESS.md` | Progress log |
 | `TESTING_REPORT.md` | Test results, emulator checks, pending device tests |
 | `KNOWN_LIMITATIONS.md` | Platform limits and open items |
+| `RELEASE_CHECKLIST.md` | App id, signing, store declarations |
 | `CHANGELOG.md` | Release notes |
 
 ## Third-party notices
