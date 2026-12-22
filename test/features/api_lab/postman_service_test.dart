@@ -455,6 +455,23 @@ void main() {
       expect(h.svc.connected, isFalse);
     });
 
+    test('an unreadable workspace list keeps the sign-in and can be retried by choosing workspaces', () async {
+      h.server.failOnce['workspaces'] = PostmanApiException(PostmanErrorKind.protocol, 'The Postman MCP server returned an unreadable result.');
+      final o = await h.svc.connectWithBrowser();
+      expect(h.svc.connected, isTrue, reason: 'the browser sign-in itself worked');
+      expect(o.needsSelection, isFalse);
+      expect(o.note, contains('workspace list could not be read'));
+      expect(h.svc.error.value, contains('Choose workspaces'));
+      expect(h.ws.collections, isEmpty);
+
+      final found = await h.svc.discoverWorkspaces();
+      expect(found.map((w) => w.id), ['ws1']);
+      expect(h.svc.error.value, isNull);
+      final s = await h.svc.selectWorkspaces(['ws1']);
+      expect(s!.ok, isTrue);
+      expect(h.ws.collections, hasLength(1));
+    });
+
     test('read-only tools: data is pulled but publishing is refused with the reason', () async {
       h.mcpCaps = const TransportCaps(missingWrites: ['updateCollectionRequest', 'createCollectionRequest']);
       final s = await h.connectAndSync();

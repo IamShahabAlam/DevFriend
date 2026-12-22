@@ -324,7 +324,19 @@ class PostmanService extends GetxService {
     capsNote.value = t.caps.note;
     await _ws.cloudAccountId.save(acc.userId);
 
-    final found = await t.workspaces();
+    // The sign-in itself succeeded and is kept: a failed workspace read is reported and can be retried from
+    // "Choose workspaces" instead of leaving a connection that has nothing selected and nothing to sync.
+    final List<RemoteWorkspace> found;
+    try {
+      found = await _guard(() => t.workspaces());
+    } on PostmanApiException catch (e) {
+      Logger.logs('Postman workspace list failed after connect: ${e.kind.name}');
+      final retry = acc.selectedWorkspaces.isNotEmpty;
+      error.value = 'Connected, but the workspace list could not be read: ${e.message}'
+          '${retry ? '' : ' Tap "Choose workspaces" to try again.'}';
+      if (retry) unawaited(sync().then((_) {}, onError: (Object e) => Logger.logs('Postman sync after connect failed: ${e.runtimeType}')));
+      return ConnectOutcome(account: acc, workspaces: const [], needsSelection: false, note: error.value);
+    }
     workspaces.assignAll(found);
     acc.workspaceNames = {for (final w in found) w.id: w.name};
     final ids = {for (final w in found) w.id};
@@ -362,6 +374,7 @@ class PostmanService extends GetxService {
     final t = await _ensureTransport();
     final found = await _guard(() => t.workspaces());
     workspaces.assignAll(found);
+    if (!syncing) error.value = null;
     final acc = account.value!;
     for (final w in found) {
       acc.workspaceNames[w.id] = w.name;

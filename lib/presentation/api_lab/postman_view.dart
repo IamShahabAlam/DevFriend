@@ -199,7 +199,7 @@ class _PostmanSheet extends StatelessWidget {
                 ],
                 if (c.error.value != null) ...[
                   const SizedBox(height: 12),
-                  DfBanner(c.error.value!, tone: DfTone.error, title: c.offerKey.value ? 'Browser sign-in is not available' : null),
+                  DfBanner(c.error.value!, tone: DfTone.error, title: c.offerKey.value && !(acc?.connected ?? false) ? 'Browser sign-in is not available' : null),
                 ],
               ],
             );
@@ -441,7 +441,10 @@ class PostmanView extends GetView<PostmanController> {
                 if (syncing)
                   OutlinedButton.icon(key: const ValueKey('api-postman-cancel'), onPressed: c.cancelSync, icon: const Icon(Icons.stop_rounded), label: const Text('Cancel sync'))
                 else
-                  FilledButton.icon(key: const ValueKey('api-postman-sync'), onPressed: acc.selectedWorkspaces.isEmpty ? null : c.syncNow, icon: const Icon(Icons.sync_rounded), label: const Text('Sync now')),
+                if (acc.selectedWorkspaces.isEmpty)
+                  FilledButton.icon(key: const ValueKey('api-postman-choose'), onPressed: () => c.chooseWorkspaces(context), icon: const Icon(Icons.workspaces_rounded), label: const Text('Choose workspaces'))
+                else
+                  FilledButton.icon(key: const ValueKey('api-postman-sync'), onPressed: c.syncNow, icon: const Icon(Icons.sync_rounded), label: const Text('Sync now')),
                 if (svc.needsReconnect.value) OutlinedButton(onPressed: () => c.connect(context), child: const Text('Reconnect')),
               ]),
               if (syncing) ...[

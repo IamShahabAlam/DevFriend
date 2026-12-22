@@ -5,7 +5,7 @@ publish_to: 'none'
 
 # version: <build-name>+<build-number>
 # Keep AppStrings.kappVersionWithDate / kappBuildNumber in sync when bumping this.
-version: 1.0.0+1
+version: 26.12.22+1
 
 environment:
   sdk: ^3.10.7

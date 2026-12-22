@@ -126,9 +126,17 @@ class McpPostmanTransport implements PostmanTransport {
       if (d is Map) return jsonMap(d);
       if (d is List) return {'items': d};
     } on FormatException {
-      // fall through
+      // Not JSON: some list tools answer with a rendered Markdown table instead.
     }
+    final table = parseMcpMarkdownTable(r.text);
+    if (table != null) return table;
     throw PostmanApiException(PostmanErrorKind.protocol, 'The Postman MCP server returned an incomplete or unreadable result for "$tool" (it may have been truncated).', ambiguous: write);
+  }
+
+  /// [preferred], capped by the `maximum` the tool's `limit` argument advertises (getCollections allows 99).
+  int _limit(String tool, int preferred) {
+    final max = jsonMap(jsonMap(_tools[tool]?.inputSchema['properties'])['limit'])['maximum'];
+    return max is num && max >= 1 && max < preferred ? max.toInt() : preferred;
   }
 
   static PostmanApiException _toolError(String text) {
@@ -160,7 +168,7 @@ class McpPostmanTransport implements PostmanTransport {
     final out = <RemoteWorkspace>[];
     String? cursor;
     for (var page = 0; page < 100; page++) {
-      final j = await _call(PostmanMcpTools.workspaces, {'limit': 100, 'cursor': ?cursor}.cast<String, dynamic>()..removeWhere((k, _) => !_accepts(PostmanMcpTools.workspaces, k)));
+      final j = await _call(PostmanMcpTools.workspaces, {'limit': _limit(PostmanMcpTools.workspaces, 100), 'cursor': ?cursor}.cast<String, dynamic>()..removeWhere((k, _) => !_accepts(PostmanMcpTools.workspaces, k)));
       out.addAll(parseWorkspaces(j));
       cursor = nextCursorOf(j);
       if (cursor == null) break;
@@ -172,7 +180,7 @@ class McpPostmanTransport implements PostmanTransport {
 
   @override
   Future<List<RemoteRef>> collections(String workspaceId) async {
-    const limit = 100;
+    final limit = _limit(PostmanMcpTools.collections, 100);
     final paged = _accepts(PostmanMcpTools.collections, 'limit') && _accepts(PostmanMcpTools.collections, 'offset');
     final out = <RemoteRef>[];
     for (var offset = 0; offset < 100 * limit; offset += limit) {
@@ -217,4 +225,113 @@ class McpPostmanTransport implements PostmanTransport {
 
   @override
   Future<void> close() => client.close();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Markdown results
+
+final _metaLine = RegExp(r'^[-*]\s+\*\*([^*]+)\*\*:\s*(.*)$');
+final _separatorRow = RegExp(r'^\|?(\s*:?-{3,}:?\s*\|)+\s*:?-*:?\s*$');
+final _entity = RegExp(r'&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);');
+
+/// Undoes the HTML escaping (Nunjucks autoescape) applied to every value of a rendered table.
+String _unescapeHtml(String s) => s.replaceAllMapped(_entity, (m) {
+      final e = m.group(1)!;
+      return switch (e) {
+        'amp' => '&',
+        'lt' => '<',
+        'gt' => '>',
+        'quot' => '"',
+        'apos' => "'",
+        _ => String.fromCharCode(e.startsWith('#x') ? int.parse(e.substring(2), radix: 16) : int.parse(e.substring(1))),
+      };
+    });
+
+List<String> _cells(String row) {
+  var s = row.trim();
+  if (s.startsWith('|')) s = s.substring(1);
+  if (s.endsWith('|')) s = s.substring(0, s.length - 1);
+  return s.split('|');
+}
+
+/// Reads the Markdown that Postman's MCP server renders for some list tools (getWorkspaces, getCollections)
+/// in place of the API's JSON:
+///
+/// ```
+/// # Workspaces
+/// ## Meta
+/// - **nextCursor**: abc
+/// | id | name | type | ... |
+/// |---|---|---|---|
+/// | 1f0e... | My Workspace | personal | ... |
+/// ```
+///
+/// Returns the shape of the API response it was rendered from: `{workspaces: [{id, name, ...}], meta:
+/// {nextCursor}}`, keyed by the lower-cased title. Values are strings; empty cells are left out. The renderer
+/// does not escape `|` in values, so a row with extra cells gives the surplus to the second column (the name).
+/// Returns null when [text] holds no titled table.
+Map<String, dynamic>? parseMcpMarkdownTable(String text) {
+  String? title;
+  List<String>? header;
+  var separated = false;
+  String? pending;
+  final meta = <String, dynamic>{};
+  final rows = <Map<String, dynamic>>[];
+
+  void addRow(String line) {
+    final h = header!;
+    var cells = _cells(line);
+    if (cells.length > h.length && h.length >= 2) {
+      final extra = cells.length - h.length;
+      cells = [cells.first, cells.sublist(1, 2 + extra).join('|'), ...cells.sublist(2 + extra)];
+    }
+    final row = <String, dynamic>{};
+    for (var i = 0; i < h.length && i < cells.length; i++) {
+      final v = _unescapeHtml(cells[i].trim());
+      if (v.isNotEmpty) row[h[i]] = v;
+    }
+    if (row.isNotEmpty) rows.add(row);
+  }
+
+  for (final raw in text.replaceAll('\r\n', '\n').split('\n')) {
+    final line = raw.trim();
+    if (pending != null) {
+      // A value with a line break splits a row over several lines.
+      pending = '$pending\n$line';
+      if (line.endsWith('|')) {
+        addRow(pending);
+        pending = null;
+      }
+      continue;
+    }
+    if (line.startsWith('# ')) {
+      title ??= line.substring(2).trim();
+      continue;
+    }
+    if (header == null) {
+      final m = _metaLine.firstMatch(line);
+      if (m != null) {
+        final v = _unescapeHtml(m.group(2)!.trim());
+        meta[m.group(1)!.trim()] = v.isEmpty ? null : (int.tryParse(v) ?? v);
+        continue;
+      }
+    }
+    if (!line.startsWith('|')) continue;
+    if (header == null) {
+      header = [for (final c in _cells(line)) c.trim()];
+      continue;
+    }
+    if (!separated && _separatorRow.hasMatch(line)) {
+      separated = true;
+      continue;
+    }
+    if (line.length > 1 && line.endsWith('|')) {
+      addRow(line);
+    } else {
+      pending = line;
+    }
+  }
+  if (pending != null) addRow(pending);
+  if (title == null || header == null || !separated) return null;
+  return {title.toLowerCase(): rows, 'meta': meta};
 }

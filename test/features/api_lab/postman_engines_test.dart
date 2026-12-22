@@ -6,6 +6,7 @@ import 'package:devfriend/data/providers/platform/auth_browser.dart';
 import 'package:devfriend/data/providers/api_lab/mcp_client.dart';
 import 'package:devfriend/data/providers/api_lab/mcp_oauth.dart';
 import 'package:devfriend/data/providers/api_lab/postman_client.dart';
+import 'package:devfriend/data/providers/api_lab/postman_mcp.dart';
 import 'package:devfriend/domain/api_lab/postman_cloud.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -224,6 +225,90 @@ void main() {
       expect(validateToolArgs(schema, {'collectionId': 'c1', 'method': 'TRACE'}), isNotEmpty);
       expect(schemaAllowsNull(schema, 'description'), isTrue);
       expect(schemaAllowsNull(schema, 'collectionId'), isFalse);
+    });
+  });
+
+  group('MCP Postman transport', () {
+    // Exactly what Postman's MCP server renders (views/getWorkspaces.njk, views/getCollections.njk, autoescaped).
+    String workspacesMd(String cursor, List<List<String>> rows) => '# Workspaces\n\n## Meta\n\n- **nextCursor**: $cursor\n\n'
+        '| id | name | type | visibility | createdBy | about | createdAt | updatedAt | scim |\n|---|---|---|---|---|---|---|---|---|\n'
+        '${rows.map((r) => '| ${r[0]} | ${r[1]} | personal | personal | 123 | ${r.length > 2 ? r[2] : ''} | 2024-01-01T00:00:00.000Z | 2024-02-01T00:00:00.000Z | null |\n').join()}';
+
+    String collectionsMd(int total, int offset, List<String> ids) => '# Collections\n\n## Meta\n\n- **total**: $total\n- **offset**: $offset\n- **limit**: 99\n\n'
+        '| id | name | owner | createdAt | updatedAt | uid | fork | isPublic |\n|---|---|---|---|---|---|---|---|\n'
+        '${ids.map((id) => '| $id | Col &amp; $id | 123 | 2024-01-01T00:00:00.000Z | 2024-03-01T00:00:00.000Z | 123-$id | null | false |\n').join()}';
+
+    test('reads the Markdown tables Postman renders for workspaces and collections', () async {
+      final calls = <String, List<Map>>{};
+      final a = RecordingAdapter((c) {
+        final m = jsonDecode(c.body) as Map;
+        Reply result(Object r) => json({'jsonrpc': '2.0', 'id': m['id'], 'result': r});
+        Reply text(String t) => result({'content': [{'type': 'text', 'text': t}]});
+        switch (m['method']) {
+          case 'initialize':
+            return json({'jsonrpc': '2.0', 'id': m['id'], 'result': {'protocolVersion': '2025-06-18', 'capabilities': {}, 'serverInfo': {'name': 'postman'}}});
+          case 'notifications/initialized':
+            return (status: 202, body: '', headers: const {});
+          case 'tools/list':
+            Map tool(String name, Map<String, dynamic> props) => {'name': name, 'inputSchema': {'type': 'object', 'properties': props}, 'annotations': {'readOnlyHint': true}};
+            return result({
+              'tools': [
+                tool('getAuthenticatedUser', {}),
+                tool('getWorkspaces', {'limit': {'type': 'integer', 'minimum': 1, 'maximum': 100}, 'cursor': {'type': 'string'}}),
+                tool('getCollections', {'workspace': {'type': 'string'}, 'limit': {'type': 'integer', 'minimum': 1, 'maximum': 99}, 'offset': {'type': 'integer'}}),
+              ],
+            });
+          case 'tools/call':
+            final p = m['params'] as Map;
+            final args = p['arguments'] as Map;
+            (calls[p['name'] as String] ??= []).add(args);
+            if (p['name'] == 'getAuthenticatedUser') return text(jsonEncode({'user': {'id': 123, 'username': 'ana'}}));
+            if (p['name'] == 'getWorkspaces') {
+              return text(args['cursor'] == null
+                  ? workspacesMd('next-1', [
+                      ['ws-1', 'Team &amp; &#39;Ops&#39;', 'line one\nline two'],
+                      ['ws-2', 'A|B'],
+                    ])
+                  : workspacesMd('', [
+                      ['ws-3', 'Last'],
+                    ]));
+            }
+            if (p['name'] == 'getCollections') {
+              final offset = args['offset'] as int;
+              return text(collectionsMd(100, offset, offset == 0 ? [for (var i = 0; i < 99; i++) 'c$i'] : ['c99']));
+            }
+        }
+        return json({}, status: 400);
+      });
+      final client = McpHttpClient(endpoint: Uri.parse('https://mcp.postman.com/mcp'), token: () async => 'tok', dio: dioWith(a));
+      final t = McpPostmanTransport(client: client);
+      await t.open();
+      expect(t.caps.missingReads, containsAll(['getCollection']), reason: 'only the tools offered above');
+      expect((await t.me()).id, '123');
+
+      final ws = await t.workspaces();
+      expect(ws.map((w) => w.id), ['ws-1', 'ws-2', 'ws-3'], reason: 'follows meta.nextCursor; a line break in a value does not split the row');
+      expect(ws.first.name, "Team & 'Ops'", reason: 'HTML escaping is undone');
+      expect(ws[1].name, 'A|B', reason: 'an unescaped | stays in the name');
+      expect(ws.first.type, 'personal');
+      expect(calls['getWorkspaces']!.map((x) => x['cursor']), [null, 'next-1']);
+
+      final cols = await t.collections('ws-1');
+      expect(cols, hasLength(100));
+      expect(cols.first.id, 'c0');
+      expect(cols.first.name, 'Col & c0');
+      expect(cols.first.uid, '123-c0');
+      expect(cols.first.updatedAt, '2024-03-01T00:00:00.000Z');
+      expect(calls['getCollections']!.map((x) => x['limit']), everyElement(99), reason: 'the advertised maximum is respected');
+      expect(calls['getCollections']!.map((x) => x['offset']), [0, 99]);
+    });
+
+    test('Markdown without a table is still reported as unreadable', () {
+      expect(parseMcpMarkdownTable('Something went wrong'), isNull);
+      expect(parseMcpMarkdownTable('# Workspaces\n\nNo workspaces.'), isNull);
+      final empty = parseMcpMarkdownTable('# Workspaces\n\n## Meta\n\n- **nextCursor**: \n\n| id | name |\n|---|---|\n')!;
+      expect(empty['workspaces'], isEmpty);
+      expect((empty['meta'] as Map)['nextCursor'], isNull);
     });
   });
 
