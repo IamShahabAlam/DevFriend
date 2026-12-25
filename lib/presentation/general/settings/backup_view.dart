@@ -220,7 +220,7 @@ class BackupView extends GetView<BackupController> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const DfBanner(
-            'Backups are created on this device and go only where you save or share them. Secret values, cookies and encryption keys are never included.',
+            'Secret values, cookies and encryption keys are never included.',
             icon: Icons.shield_outlined,
           ),
           const DfSectionHeader('Create a backup'),
@@ -281,7 +281,7 @@ class _ExportCard extends StatelessWidget {
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 12,
-                    runSpacing: 8,
+                    runSpacing: 0,
                     children: [
                       FilledButton.icon(
                         onPressed: c.exporting.value || c.selected.isEmpty ? null : () => c.export(save: true),
@@ -322,7 +322,7 @@ class _RestoreCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Choose a .devfriend.zip file. You will see what it contains and choose how to handle items that already exist before anything changes.',
+                Text('Choose a .devfriend.zip file. You can review it before anything changes.',
                     style: context.tt.bodyMedium),
                 const SizedBox(height: 12),
                 Align(
@@ -422,7 +422,7 @@ class _RestoreCard extends StatelessWidget {
                   style: context.tt.bodySmall?.copyWith(color: context.df.textMuted),
                 ),
                 const SizedBox(height: 12),
-                Wrap(spacing: 12, runSpacing: 8, children: [
+                Wrap(spacing: 12, runSpacing: 0, children: [
                   FilledButton.icon(
                     onPressed: c.restoreScopes.isEmpty ? null : c.restore,
                     icon: const Icon(Icons.restore_rounded),

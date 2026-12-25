@@ -105,7 +105,7 @@ class SpeakerTestView extends GetView<SpeakerTestController> {
       body: Obx(() => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const DfBanner('Plays a 3-second tone at your current media volume. Lower the volume first if you are in a quiet place; Stop ends it immediately.'),
+              const DfBanner('Plays a 3-second tone at your current media volume.'),
               const SizedBox(height: 12),
               Text('Tone', style: context.tt.titleSmall),
               const SizedBox(height: 6),

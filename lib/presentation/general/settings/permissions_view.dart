@@ -103,7 +103,7 @@ class PermissionsView extends GetView<PermissionsController> {
               ])),
           const SizedBox(height: 12),
           const DfBanner(
-            'VPN (Network Lab) and mock-location (Location Lab) access are granted through system dialogs and Developer Options when you start those tools; their status is shown inside each module.',
+            'VPN and mock-location access are requested when you start those tools.',
           ),
           const SizedBox(height: 16),
           FilledButton.tonalIcon(onPressed: openAppSettings, icon: const Icon(Icons.open_in_new_rounded), label: const Text('Open system app settings')),

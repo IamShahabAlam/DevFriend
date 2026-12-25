@@ -180,7 +180,6 @@ class BarcodeView extends GetView<BarcodeController> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const KitIntro(icon: Icons.barcode_reader, text: 'Check length, characters and check digits, generate an image, or scan a barcode.'),
           DfCard(
             child: Obx(() => Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -251,7 +250,7 @@ class BarcodeView extends GetView<BarcodeController> {
                     if (c.cameraOn.value)
                       KitCameraScanner(formats: BarcodeController.scanFormats, onDetected: c.onDetected, onClose: () => c.cameraOn.value = false)
                     else
-                      Wrap(spacing: 8, runSpacing: 8, children: [
+                      Wrap(spacing: 8, runSpacing: 0, children: [
                         FilledButton.tonalIcon(onPressed: c.startCamera, icon: const Icon(Icons.photo_camera_rounded), label: const Text('Scan with camera')),
                         OutlinedButton.icon(onPressed: c.scanning.value ? null : c.scanImage, icon: const Icon(Icons.image_rounded), label: const Text('Scan an image')),
                       ]),

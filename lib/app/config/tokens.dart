@@ -14,6 +14,9 @@ class DfTokens {
   /// Minimum interactive size (48 dp Android / 44 pt iOS; 48 used everywhere for simplicity).
   static const double minTouch = 48;
 
+  /// Painted height of buttons. The tap area around them still reaches [minTouch].
+  static const double control = 40;
+
   /// Max content width on tablets/landscape so cards don't stretch edge to edge.
   static const double maxContentWidth = 720;
 

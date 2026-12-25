@@ -483,7 +483,7 @@ class LocationGeofenceView extends GetView<LocationGeofenceController> {
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
-            runSpacing: 8,
+            runSpacing: 0,
             children: [
               FilledButton.tonalIcon(
                 onPressed: c.shape == null

@@ -263,12 +263,7 @@ class InspectorHomeView extends GetView<InspectorHomeController> {
               const _ToolboxCard(),
             const SizedBox(height: 12),
             // Wrap, not a Row of Expanded buttons: the labels must fit at 320 px and 200% text.
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              OutlinedButton.icon(
-                onPressed: () => Get.toNamed(PageNames.uiWorkspace, arguments: 'ruler'),
-                icon: const Icon(Icons.image_outlined),
-                label: const Text('Open screenshot'),
-              ),
+            Wrap(spacing: 8, runSpacing: 0, children: [
               FilledButton.tonalIcon(
                 onPressed: () => AppNav.openToolId('ui.colors'),
                 icon: const Icon(Icons.palette_outlined),
@@ -395,7 +390,7 @@ class _ToolboxCard extends GetView<InspectorHomeController> {
               ),
             ] else ...[
               const SizedBox(height: 12),
-              Wrap(spacing: 8, runSpacing: 8, children: [
+              Wrap(spacing: 8, runSpacing: 0, children: [
                 if (!controller.captureActive)
                   OutlinedButton.icon(onPressed: busy ? null : controller.requestCapture, icon: const Icon(Icons.screenshot_monitor_rounded), label: const Text('Allow screen capture')),
                 FilledButton.icon(

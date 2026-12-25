@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import '../../../app/config/app_theme.dart';
 import '../../../app/config/tokens.dart';
 import '../../../app/utils/custom_widgets/df_components.dart';
+import '../../../app/utils/custom_widgets/df_io.dart';
 import '../../../app/utils/custom_widgets/df_local.dart';
 import '../../../data/repositories/api_lab/api_workspace.dart';
 import '../../../domain/api_lab/model.dart';
@@ -168,7 +169,7 @@ class _PublishConfirm extends StatelessWidget {
               child: Wrap(
                 alignment: WrapAlignment.end,
                 spacing: 12,
-                runSpacing: 8,
+                runSpacing: 0,
                 children: [
                   TextButton(key: const ValueKey('api-publish-cancel'), onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
                   DfLocal<_PublishConfirmController>(
@@ -438,7 +439,7 @@ class _LocalValueDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Used only on this phone, for this variable in this scope. The shared Postman value is kept unchanged and nothing is uploaded.', style: d.tt.bodySmall),
+            Text('Used on this phone only. Nothing is uploaded.', style: d.tt.bodySmall),
             const SizedBox(height: 8),
             TextField(
               key: const ValueKey('api-local-value'),
@@ -493,21 +494,24 @@ class _LocalValueDialogController extends GetxController {
 
 /// Read-only list of shared variables of a Postman-linked scope, with this phone's local values.
 class LinkedVariablesList extends StatelessWidget {
-  const LinkedVariablesList({super.key, required this.variables, required this.onSetLocal});
+  const LinkedVariablesList({super.key, required this.variables, required this.onSetLocal, this.onAdd});
   final List<VariableEntry> variables;
   final ValueChanged<VariableEntry> onSetLocal;
 
+  /// Adds a variable that exists on this phone only.
+  final VoidCallback? onAdd;
+
   @override
   Widget build(BuildContext context) {
-    if (variables.isEmpty) return Text('No variables.', style: context.tt.bodySmall);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (variables.isEmpty) Text('No variables.', style: context.tt.bodySmall),
         for (final v in variables)
           Container(
             key: ValueKey('api-linked-var-${v.key}'),
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+            margin: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
             decoration: BoxDecoration(border: Border.all(color: context.df.border), borderRadius: BorderRadius.circular(DfTokens.rMedium)),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -523,8 +527,7 @@ class LinkedVariablesList extends StatelessWidget {
                         if (v.extra['removedInPostman'] == true) const DfStatusChip('Removed in Postman', tone: DfTone.warning),
                         if (v.extra['localOnly'] == true) const DfStatusChip('Local only'),
                       ]),
-                      const SizedBox(height: 4),
-                      Text('Shared: ${_shared(v)}', style: context.tt.bodySmall),
+                      if (v.extra['localOnly'] != true) Text('Shared: ${_shared(v)}', style: context.tt.bodySmall),
                       Text(
                         v.hasLocalValue ? 'This phone: ${v.localHint ?? (v.localValue == null ? 'set' : secretHint(v.localValue!))} (used when sending)' : (v.sharedValueUnavailable && v.enabled ? 'This phone: not set (requests using it are blocked)' : 'This phone: not set'),
                         style: context.tt.bodySmall?.copyWith(color: !v.hasLocalValue && v.sharedValueUnavailable && v.enabled ? context.df.error : null),
@@ -535,6 +538,11 @@ class LinkedVariablesList extends StatelessWidget {
                 TextButton(key: ValueKey('api-set-local-${v.key}'), onPressed: () => onSetLocal(v), child: Text(v.hasLocalValue ? 'Change' : 'Set local value')),
               ],
             ),
+          ),
+        if (onAdd != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(key: const ValueKey('api-linked-add'), onPressed: onAdd, icon: const Icon(Icons.add_rounded, size: 18), label: const Text('Add local variable')),
           ),
       ],
     );
@@ -597,3 +605,81 @@ Widget? cloudAttentionChip(ApiRequest r) {
   if (label == 'Synced') return null;
   return DfStatusChip(label, tone: tone, icon: icon);
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Rollback of local changes
+
+/// Review of one record's local changes with the option to discard them. True when the user confirmed.
+Future<bool> showRollbackSheet(BuildContext context, RollbackPreview p) async {
+  final r = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (c) => SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.85),
+        child: ListView(
+          key: const ValueKey('api-rollback'),
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          children: [
+            Row(children: [Expanded(child: Text('Local changes to “${p.name}”', style: c.tt.titleMedium)), const SizedBox(width: 8), CloudStateChip(p.link)]),
+            const SizedBox(height: 8),
+            if (!p.restorable)
+              const DfBanner('This phone has no copy of the last synced version. It is downloaded with the next sync.', tone: DfTone.warning)
+            else if (p.changes.isEmpty)
+              Text('No visible field differs from the last synced version.', style: c.tt.bodySmall)
+            else
+              for (final ch in p.changes)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(border: Border.all(color: c.df.border), borderRadius: BorderRadius.circular(DfTokens.rMedium)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(ch.field, style: c.tt.titleSmall),
+                      const SizedBox(height: 4),
+                      DfPair(_side(c, 'This phone', ch.before, c.df.error), _side(c, 'Last synced', ch.after, c.df.success)),
+                    ],
+                  ),
+                ),
+            if (p.hasDraft) Text('The unsaved draft of this request is discarded too.', style: c.tt.bodySmall),
+            if (p.link.state == CloudState.conflict) Text('The newer Postman version arrives with the next sync.', style: c.tt.bodySmall),
+            const SizedBox(height: 8),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              children: [
+                TextButton(key: const ValueKey('api-rollback-cancel'), onPressed: () => Navigator.pop(c, false), child: const Text('Keep changes')),
+                FilledButton.icon(
+                  key: const ValueKey('api-rollback-start'),
+                  style: FilledButton.styleFrom(backgroundColor: c.df.error, foregroundColor: c.cs.onError),
+                  onPressed: () async {
+                    final ok = await DfFeedback.confirm('Roll back local changes?', 'The changes to “${p.name}” on this phone are discarded. This cannot be undone. Postman and your other items are not touched.', confirm: 'Roll back', destructive: true);
+                    if (ok && c.mounted) Navigator.pop(c, true);
+                  },
+                  icon: const Icon(Icons.undo_rounded, size: 18),
+                  label: const Text('Roll back'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  return r ?? false;
+}
+
+Widget _side(BuildContext c, String label, String value, Color color) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [Text(label, style: c.tt.labelSmall?.copyWith(color: color)), Text(value, style: AppTheme.mono(c, size: 12.5))],
+    );
+
+/// What a finished rollback tells the user.
+String rollbackMessage(RollbackResult r) => switch (r) {
+      RollbackResult.restored => 'Restored the last synced version',
+      RollbackResult.needsSync => 'Local changes dropped. Sync to download the Postman version.',
+      RollbackResult.notLinked => 'This item is no longer linked to Postman',
+    };

@@ -178,7 +178,7 @@ class AdvancedView extends GetView<AdvancedController> {
                   children: [
                     Text('Bandwidth', style: context.tt.titleMedium),
                     const SizedBox(height: 4),
-                    Text('Decimal units: 1 Mbps = 1,000 Kbps. 0 blocks a direction; Unlimited is a separate setting.', style: context.tt.bodySmall),
+                    Text('0 blocks a direction.', style: context.tt.bodySmall),
                     const SizedBox(height: 8),
                     SegmentedButton<BandwidthMode>(
                       segments: const [ButtonSegment(value: BandwidthMode.absolute, label: Text('Absolute')), ButtonSegment(value: BandwidthMode.percentage, label: Text('Percentage'))],
@@ -195,7 +195,7 @@ class AdvancedView extends GetView<AdvancedController> {
                       const SizedBox(height: 8),
                       PercentSlider(label: 'Upload', percent: d.upPercent, baselineKbps: base?.upKbps, onChanged: (v) => controller.edit(d.copyWith(upPercent: () => v, offline: false))),
                       const SizedBox(height: 8),
-                      Text('25% means 25% of the baseline remains (not a 25% reduction). Caps are computed from the stored baseline snapshot and only change when you change the baseline.', style: context.tt.bodySmall),
+                      Text('25% keeps a quarter of the baseline speed.', style: context.tt.bodySmall),
                       const SizedBox(height: 12),
                       _BaselineCard(base: base, now: now),
                       const SizedBox(height: 8),
@@ -229,8 +229,7 @@ class AdvancedView extends GetView<AdvancedController> {
                       unit: 'ms',
                       onChanged: (v) => controller.edit(d.copyWith(latencyMs: v.round(), offline: false)),
                     ),
-                    Text('Extra delay added to each packet of scoped traffic. This is a target, not a measured round-trip time.', style: context.tt.bodySmall),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 4),
                     DfSliderField(
                       label: 'Jitter',
                       value: d.jitterMs.toDouble(),
@@ -240,8 +239,7 @@ class AdvancedView extends GetView<AdvancedController> {
                       unit: 'ms',
                       onChanged: (v) => controller.edit(d.copyWith(jitterMs: v.round(), offline: false)),
                     ),
-                    Text('Random variation around the added delay; total delay never goes below zero.', style: context.tt.bodySmall),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 4),
                     DfSliderField(
                       label: 'Packet loss',
                       value: d.lossPercent,
@@ -252,7 +250,7 @@ class AdvancedView extends GetView<AdvancedController> {
                       unit: '%',
                       onChanged: (v) => controller.edit(d.copyWith(lossPercent: v, offline: false)),
                     ),
-                    Text('Configured drop probability per eligible packet. TCP retransmits lost packets, so the request failure rate you observe differs from this value.', style: context.tt.bodySmall),
+                    Text('TCP resends lost packets, so fewer requests fail than this value suggests.', style: context.tt.bodySmall),
                   ],
                 ),
               ),
@@ -269,7 +267,7 @@ class AdvancedView extends GetView<AdvancedController> {
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Intermittent connection'),
-                      subtitle: const Text('Alternate connected (shaped) and blocked phases. Starts in the connected phase; the same VPN session is kept.'),
+                      subtitle: const Text('Alternates connected and blocked phases'),
                       value: d.intermittentEnabled && !d.offline,
                       onChanged: (v) => controller.edit(d.copyWith(intermittentEnabled: v, offline: false)),
                     ),
@@ -311,7 +309,7 @@ class AdvancedView extends GetView<AdvancedController> {
                     Text('${rules.domains.length} domain(s), ${rules.cidrs.length} IP/CIDR rule(s). One per line; # starts a comment.', style: context.tt.bodySmall),
                     const SizedBox(height: 8),
                     const DfBanner(
-                      'Only traffic inside the scoped VPN is matched. Domains are matched from DNS seen by the VPN: cached DNS, shared IPs, encrypted DNS (DoH/DoT), QUIC and encrypted hostnames can limit matching. HTTPS URL paths cannot be blocked without decrypting TLS, which DevFriend never does.',
+                      'Domains are matched from plain DNS, so cached or encrypted DNS can bypass a rule. URL paths cannot be blocked.',
                       tone: DfTone.info,
                     ),
                   ],
@@ -349,7 +347,7 @@ class AdvancedView extends GetView<AdvancedController> {
                       },
                       style: context.tt.bodySmall,
                     ),
-                    Text('Applies only to plain DNS traffic the VPN handles. Apps using encrypted or private resolvers are not affected.', style: context.tt.bodySmall),
+                    if (d.dnsFailure != DnsFailureMode.none) Text('Apps using encrypted or private DNS are not affected.', style: context.tt.bodySmall),
                   ],
                 ),
               ),

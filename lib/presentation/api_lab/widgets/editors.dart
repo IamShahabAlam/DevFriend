@@ -14,6 +14,7 @@ import '../../../domain/api_lab/model.dart';
 import '../../../domain/api_lab/variables.dart';
 import '../../../data/services/api_lab/api_lab_service.dart';
 import 'api_widgets.dart';
+import 'variable_fields.dart';
 
 /// Auth editor for a request, folder or collection (spec §9.6). `null` auth = inherit (requests/folders).
 class AuthEditor extends StatelessWidget {
@@ -26,6 +27,8 @@ class AuthEditor extends StatelessWidget {
     this.inheritedFrom,
     this.chain,
     this.lookup,
+    this.vars,
+    this.onCreateVariable,
   });
 
   final ApiAuth? auth;
@@ -39,6 +42,10 @@ class AuthEditor extends StatelessWidget {
   final String? inheritedFrom;
   final RequestChain? chain;
   final VarStatus? Function(String)? lookup;
+
+  /// Variables offered while typing `{{` in a field.
+  final ResolutionContext? vars;
+  final ValueChanged<String>? onCreateVariable;
 
   String get _type => auth?.type ?? (allowInherit ? AuthTypes.inherit : AuthTypes.noauth);
 
@@ -57,13 +64,19 @@ class AuthEditor extends StatelessWidget {
     final c = ctrl.fieldFor(param, a.v(param), lookup);
     final hidden = secret && !ctrl.revealed.contains(param) && !isPureReference(c.text);
     final missing = a.missingSecrets.contains(param) && c.text.isEmpty;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: TextField(
+    void changed(String v) {
+      a.values[param] = v;
+      if (v.isNotEmpty) a.missingSecrets.remove(param);
+      onChanged(a);
+    }
+
+    final field = TextField(
         key: ValueKey('api-auth-$param'),
         controller: c,
         obscureText: hidden,
         style: AppTheme.mono(context),
+        autocorrect: false,
+        enableSuggestions: false,
         decoration: InputDecoration(
           labelText: label,
           hintText: hint,
@@ -76,12 +89,11 @@ class AuthEditor extends StatelessWidget {
                 )
               : null,
         ),
-        onChanged: (v) {
-          a.values[param] = v;
-          if (v.isNotEmpty) a.missingSecrets.remove(param);
-          onChanged(a);
-        },
-      ),
+        onChanged: changed,
+      );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [field, VarSuggestions(field: c, vars: vars, onChanged: changed, onCreate: onCreateVariable)]),
     );
   }
 
@@ -89,7 +101,7 @@ class AuthEditor extends StatelessWidget {
     final a = auth!;
     final current = a.v(param, fallback);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 4),
       child: DfChoiceChips<String>(
         values: [for (final o in options) o.$1],
         selected: current,
@@ -137,28 +149,25 @@ class AuthEditor extends StatelessWidget {
             if (t != null && t != type) _setType(ctrl, t);
           },
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         ...switch (type) {
-          AuthTypes.inherit => [DfBanner('Inherits auth from the parent. Effective: ${inheritedFrom ?? 'None'}.', tone: DfTone.info)],
-          AuthTypes.noauth => [const DfBanner('No auth. This also stops inheritance from folders and the collection.', tone: DfTone.info)],
-          AuthTypes.basic => [_field(context, ctrl, 'username', 'Username'), _field(context, ctrl, 'password', 'Password', secret: true)],
+          AuthTypes.inherit => [Text('Effective: ${inheritedFrom ?? 'None'}', style: context.tt.bodySmall)],
+          AuthTypes.noauth => const <Widget>[],
+          AuthTypes.basic => [DfPair(_field(context, ctrl, 'username', 'Username'), _field(context, ctrl, 'password', 'Password', secret: true), gap: 8)],
           AuthTypes.bearer => [_field(context, ctrl, 'token', 'Token', secret: true)],
           AuthTypes.apikey => [
-              _field(context, ctrl, 'key', 'Key name', hint: 'X-API-Key'),
-              _field(context, ctrl, 'value', 'Value', secret: true),
+              DfPair(_field(context, ctrl, 'key', 'Key name', hint: 'X-API-Key'), _field(context, ctrl, 'value', 'Value', secret: true)),
               _choice(ctrl, 'in', const [('header', 'Header'), ('query', 'Query param')], 'header'),
             ],
           AuthTypes.oauth2 => _oauth(context, ctrl, a!),
           _ => [
               DfBanner(
-                '${AuthTypes.label(type)} is preserved for export but cannot be executed in this version. Choose a supported auth type, add an Authorization header manually, or send without auth.',
+                '${AuthTypes.label(type)} is kept for export but cannot be sent. Choose another type or add an Authorization header.',
                 tone: DfTone.warning,
                 title: 'Unsupported auth',
               ),
             ],
         },
-        if (a != null && AuthTypes.supported.contains(type) && type != AuthTypes.noauth)
-          Text('Secrets are stored in the system keystore, never in the workspace database. Use {{variables}} to share values.', style: context.tt.bodySmall),
       ],
     );
   }
@@ -173,16 +182,14 @@ class AuthEditor extends StatelessWidget {
         DfBanner('Grant type "$grant" is not supported (preserved for export).', tone: DfTone.warning),
       if (code) _field(context, ctrl, 'authUrl', 'Authorization URL', hint: 'https://provider.example/authorize'),
       _field(context, ctrl, 'accessTokenUrl', 'Access token URL', hint: 'https://provider.example/token'),
-      _field(context, ctrl, 'clientId', 'Client ID'),
-      _field(context, ctrl, 'clientSecret', 'Client secret (optional for PKCE)', secret: true),
-      _field(context, ctrl, 'scope', 'Scope'),
+      DfPair(_field(context, ctrl, 'clientId', 'Client ID'), _field(context, ctrl, 'clientSecret', code ? 'Client secret (optional)' : 'Client secret', secret: true)),
+      DfPair(_field(context, ctrl, 'scope', 'Scope'), _field(context, ctrl, 'headerPrefix', 'Header prefix', hint: 'Bearer')),
       _choice(ctrl, 'client_authentication', const [('header', 'Credentials as Basic header'), ('body', 'Credentials in body')], 'header'),
       _choice(ctrl, 'addTokenTo', const [('header', 'Token in header'), ('queryParams', 'Token in query')], 'header'),
-      _field(context, ctrl, 'headerPrefix', 'Header prefix', hint: 'Bearer'),
       if (code)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: Text('The authorization page opens in the system browser and returns to a temporary loopback address on this phone (http://127.0.0.1:<port>/callback). Register that redirect with your provider.', style: context.tt.bodySmall),
+          child: Text('Redirect URI to register with the provider: http://127.0.0.1:<port>/callback', style: context.tt.bodySmall),
         ),
       DfCard(
         color: context.df.surfaceMuted,
@@ -200,7 +207,6 @@ class AuthEditor extends StatelessWidget {
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
-              runSpacing: 8,
               children: [
                 FilledButton.tonalIcon(
                   onPressed: ctrl.fetching ? null : () => ctrl.fetchToken(auth, chain),
@@ -325,10 +331,13 @@ class AuthEditorController extends GetxController {
 /// Variable rows of an environment, globals or a collection (spec §4.2 VariableEntry): enabled flag, key,
 /// value, secret flag with masked display and explicit reveal; missing secrets prompt for a value.
 class VariablesEditor extends StatelessWidget {
-  const VariablesEditor({super.key, required this.variables, required this.onChanged, this.idPrefix = 'var'});
+  const VariablesEditor({super.key, required this.variables, required this.onChanged, this.idPrefix = 'var', this.hidden = const {}});
   final List<VariableEntry> variables;
   final VoidCallback onChanged;
   final String idPrefix;
+
+  /// Ids of variables left out by the current search.
+  final Set<String> hidden;
 
   void _changed(VariablesEditorController c) {
     c.update();
@@ -354,12 +363,14 @@ class VariablesEditor extends StatelessWidget {
         if (missing > 0)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: DfBanner('$missing secret value${missing == 1 ? ' is' : 's are'} missing (not included in the import or backup). Enter the values below; requests that use them are blocked until then.', tone: DfTone.warning, title: 'Missing secrets'),
+            child: DfBanner('$missing secret value${missing == 1 ? '' : 's'} not included in the import or backup.', tone: DfTone.warning, title: 'Missing secrets'),
           ),
         if (dups.isNotEmpty)
           Padding(padding: const EdgeInsets.only(bottom: 12), child: DfBanner('Duplicate keys: ${dups.join(', ')}. The last enabled entry wins.', tone: DfTone.warning)),
         if (vars.isEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('No variables yet.', style: context.tt.bodySmall)),
-        for (var i = 0; i < vars.length; i++) _row(context, c, i, vars[i]),
+        for (var i = 0; i < vars.length; i++)
+          if (!hidden.contains(vars[i].id)) _row(context, c, i, vars[i]),
+        if (hidden.isNotEmpty) Text('${hidden.length} not matching the search', style: context.tt.bodySmall),
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
@@ -368,7 +379,7 @@ class VariablesEditor extends StatelessWidget {
               vars.add(VariableEntry());
               _changed(c);
             },
-            icon: const Icon(Icons.add_rounded),
+            icon: const Icon(Icons.add_rounded, size: 18),
             label: const Text('Add variable'),
           ),
         ),
@@ -378,102 +389,101 @@ class VariablesEditor extends StatelessWidget {
 
   Widget _row(BuildContext context, VariablesEditorController c, int i, VariableEntry v) {
     final (k, val) = c.fieldsFor(v);
-    final hidden = v.secret && !c.revealed.contains(v.id);
+    final hiddenValue = v.secret && !c.revealed.contains(v.id);
     final missing = v.secret && v.secretMissing && v.value.isEmpty;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(4, 4, 8, 8),
-      decoration: BoxDecoration(border: Border.all(color: missing ? context.df.error : context.df.border), borderRadius: BorderRadius.circular(DfTokens.rMedium)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Checkbox(
-                value: v.enabled,
-                semanticLabel: v.enabled ? 'Variable enabled' : 'Variable disabled',
-                onChanged: (x) {
-                  v.enabled = x ?? true;
-                  _changed(c);
-                },
-              ),
-              Expanded(
-                child: TextField(
-                  key: ValueKey('$idPrefix-key-$i'),
-                  controller: k,
-                  style: AppTheme.mono(context),
-                  decoration: const InputDecoration(labelText: 'Key', isDense: true),
-                  onChanged: (s) {
-                    v.key = s;
-                    onChanged();
-                  },
-                ),
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'Variable actions',
-                onSelected: (a) {
-                  switch (a) {
-                    case 'dup':
-                      variables.insert(i + 1, v.copy()
-                        ..id = VariableEntry().id
-                        ..secretRef = null);
-                    case 'del':
-                      variables.removeAt(i);
-                  }
-                  _changed(c);
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'dup', child: Text('Duplicate')),
-                  PopupMenuItem(value: 'del', child: Text('Delete')),
-                ],
-              ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.only(left: 12),
-            child: TextField(
-              key: ValueKey('$idPrefix-value-$i'),
-              controller: val,
-              obscureText: hidden,
-              style: AppTheme.mono(context),
-              decoration: InputDecoration(
-                labelText: v.secret ? 'Secret value' : 'Value',
-                isDense: true,
-                errorText: missing ? 'Secret value missing: enter it' : null,
-                suffixIcon: v.secret
-                    ? IconButton(
-                        key: ValueKey('$idPrefix-reveal-$i'),
-                        tooltip: hidden ? 'Reveal value' : 'Hide value',
-                        icon: Icon(hidden ? Icons.visibility_rounded : Icons.visibility_off_rounded),
-                        onPressed: () => c.setRevealed(v.id, hidden),
-                      )
-                    : null,
-              ),
-              onChanged: (s) {
-                v.value = s;
-                if (s.isNotEmpty) v.secretMissing = false;
-                onChanged();
-              },
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(left: 4),
-            child: Row(
-              children: [
-                Checkbox(
-                  key: ValueKey('$idPrefix-secret-$i'),
-                  value: v.secret,
-                  semanticLabel: 'Secret',
-                  onChanged: (x) {
-                    v.secret = x ?? false;
-                    _changed(c);
-                  },
-                ),
-                Flexible(child: Text('Secret (stored in the system keystore, masked)', style: context.tt.bodySmall)),
-              ],
-            ),
-          ),
-        ],
+    final mono = AppTheme.mono(context);
+    // Keys and values must stay exactly as typed: no autocorrect, no keyboard suggestions, no curly quotes.
+    final keyField = TextField(
+      key: ValueKey('$idPrefix-key-$i'),
+      controller: k,
+      style: mono.copyWith(fontWeight: FontWeight.w600),
+      autocorrect: false,
+      enableSuggestions: false,
+      smartQuotesType: SmartQuotesType.disabled,
+      smartDashesType: SmartDashesType.disabled,
+      decoration: const InputDecoration(hintText: 'Key', isDense: true),
+      onChanged: (s) {
+        v.key = s;
+        onChanged();
+      },
+    );
+    final valueField = TextField(
+      key: ValueKey('$idPrefix-value-$i'),
+      controller: val,
+      obscureText: hiddenValue,
+      style: mono,
+      autocorrect: false,
+      enableSuggestions: false,
+      smartQuotesType: SmartQuotesType.disabled,
+      smartDashesType: SmartDashesType.disabled,
+      decoration: InputDecoration(
+        hintText: v.secret ? 'Secret value' : 'Value',
+        isDense: true,
+        errorText: missing ? 'Secret value missing: enter it' : null,
+        suffixIconConstraints: const BoxConstraints(maxWidth: 36, maxHeight: 40),
+        suffixIcon: v.secret
+            ? DfRowIcon(
+                hiddenValue ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+                key: ValueKey('$idPrefix-reveal-$i'),
+                tooltip: hiddenValue ? 'Reveal value' : 'Hide value',
+                onPressed: () => c.setRevealed(v.id, hiddenValue),
+              )
+            : null,
+      ),
+      onChanged: (s) {
+        v.value = s;
+        final wasMissing = missing;
+        if (s.isNotEmpty) v.secretMissing = false;
+        if (wasMissing) c.update();
+        onChanged();
+      },
+    );
+    final enabled = SizedBox(
+      width: 36,
+      height: 40,
+      child: Checkbox(
+        value: v.enabled,
+        semanticLabel: v.enabled ? 'Variable enabled' : 'Variable disabled',
+        onChanged: (x) {
+          v.enabled = x ?? true;
+          _changed(c);
+        },
+      ),
+    );
+    final actions = [
+      DfRowIcon(
+        v.secret ? Icons.lock_rounded : Icons.lock_open_rounded,
+        key: ValueKey('$idPrefix-secret-$i'),
+        tooltip: v.secret ? 'Secret (masked, in the system keystore)' : 'Make secret',
+        selected: v.secret,
+        onPressed: () {
+          v.secret = !v.secret;
+          _changed(c);
+        },
+      ),
+      DfRowIcon(Icons.copy_rounded, tooltip: 'Duplicate variable', onPressed: () {
+        variables.insert(i + 1, v.copy()
+          ..id = VariableEntry().id
+          ..secretRef = null);
+        _changed(c);
+      }),
+      DfRowIcon(Icons.delete_outline_rounded, key: ValueKey('$idPrefix-delete-$i'), tooltip: 'Delete variable', color: context.df.error, onPressed: () {
+        variables.removeAt(i);
+        _changed(c);
+      }),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Opacity(
+        opacity: v.enabled ? 1 : 0.6,
+        child: LayoutBuilder(
+          builder: (context, box) => DfPair.fits(context, box.maxWidth, 460)
+              ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [enabled, Expanded(flex: 4, child: keyField), const SizedBox(width: 6), Expanded(flex: 6, child: valueField), ...actions])
+              : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(children: [enabled, Expanded(child: keyField), ...actions]),
+                  Padding(padding: const EdgeInsets.only(left: 36, top: 4), child: valueField),
+                ]),
+        ),
       ),
     );
   }

@@ -141,7 +141,6 @@ class RegexView extends GetView<RegexController> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const KitIntro(icon: Icons.manage_search_rounded, text: 'Dart/ECMAScript regular expressions with flags, groups and a replace preview. Runs in the background with a time limit.'),
           DfCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

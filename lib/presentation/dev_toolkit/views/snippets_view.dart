@@ -214,7 +214,7 @@ class SnippetsView extends GetView<SnippetsController> {
             if (tags.isEmpty) return const SizedBox.shrink();
             return Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Wrap(spacing: 8, runSpacing: 8, children: [
+              child: Wrap(spacing: 8, runSpacing: 0, children: [
                 ChoiceChip(label: const Text('All tags'), selected: c.tag.value == null, onSelected: (_) => c.tag.value = null),
                 for (final t in tags) ChoiceChip(label: Text(t), selected: c.tag.value == t, onSelected: (_) => c.tag.value = c.tag.value == t ? null : t),
               ]),

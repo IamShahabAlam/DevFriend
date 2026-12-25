@@ -302,7 +302,7 @@ class PermissionDeniedCard extends StatelessWidget {
         const SizedBox(height: 12),
         Wrap(
           spacing: 8,
-          runSpacing: 8,
+          runSpacing: 0,
           children: [
             FilledButton.tonal(onPressed: onRetry, child: const Text('Try again')),
             OutlinedButton.icon(onPressed: openAppSettings, icon: const Icon(Icons.open_in_new_rounded, size: 18), label: const Text('Open settings')),
@@ -337,7 +337,7 @@ class ManualResultCard extends StatelessWidget {
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
-              runSpacing: 8,
+              runSpacing: 0,
               children: [
                 ChoiceChip(
                   avatar: const Icon(Icons.check_rounded, size: 18),

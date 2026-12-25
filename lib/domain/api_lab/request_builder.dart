@@ -434,3 +434,14 @@ String redactUrl(String url) {
   final s = noUser.hasQuery ? noUser.toString().split('?').first : noUser.toString();
   return parts.isEmpty ? s : '$s?${parts.join('&')}';
 }
+
+/// Splits a raw request URL for display into its origin (scheme and host, or a leading `{{variable}}`) and
+/// its path with query. The path is what tells requests of one API apart.
+(String origin, String path) splitDisplayUrl(String rawUrl) {
+  final m = RegExp(r'^(?:[a-zA-Z][a-zA-Z0-9+.-]*://[^/?#]*|\{\{[^{}]*\}\}(?::\d+)?)').firstMatch(rawUrl);
+  if (m != null) return (m.group(0)!, rawUrl.length == m.end ? '/' : rawUrl.substring(m.end));
+  final slash = rawUrl.indexOf('/');
+  // No scheme: "api.example.com/users" still starts with a host; "/users" is only a path.
+  if (slash > 0) return (rawUrl.substring(0, slash), rawUrl.substring(slash));
+  return ('', rawUrl);
+}

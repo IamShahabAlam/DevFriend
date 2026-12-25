@@ -125,7 +125,6 @@ class CalcView extends GetView<CalcController> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const KitIntro(icon: Icons.percent_rounded, text: 'Exact decimal math (no floating-point rounding errors). Currency-independent.'),
           DfCard(
             child: Obx(() => Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -37,6 +37,38 @@ class CloudApplyResult {
   final String collectionId;
 }
 
+/// What kind of linked record has local changes.
+enum LinkedKind { collection, folder, request }
+
+/// Review of a rollback before it happens. [changes] go from this phone's version to the last synced one.
+class RollbackPreview {
+  const RollbackPreview({required this.kind, required this.id, required this.name, required this.changes, required this.restorable, required this.link, this.hasDraft = false});
+  final LinkedKind kind;
+  final String id;
+  final String name;
+  final List<FieldChange> changes;
+
+  /// False when this phone holds no copy of the last synced version: the next sync downloads it instead.
+  final bool restorable;
+  final CloudLink link;
+
+  /// An unsaved editor draft exists and is dropped too.
+  final bool hasDraft;
+}
+
+/// Outcome of a rollback. Nothing is ever written to Postman.
+enum RollbackResult {
+  /// The last synced version is back.
+  restored,
+
+  /// Back in step with Postman only after the next sync: the last synced copy (or its secret auth value) is
+  /// not stored on this phone.
+  needsSync,
+
+  /// The record is gone or no longer linked.
+  notLinked,
+}
+
 /// A search hit over the request index.
 class RequestHit {
   const RequestHit(this.request, this.breadcrumb);
@@ -336,7 +368,8 @@ class ApiWorkspace extends GetxService {
       final h = hay[r.id] ?? '';
       if (!terms.every(h.contains)) continue;
       final name = r.name.toLowerCase();
-      final score = terms.isEmpty ? 3 : (name.startsWith(terms.first) ? 0 : (terms.every(name.contains) ? 1 : 2));
+      final url = r.rawUrl.toLowerCase();
+      final score = terms.isEmpty ? 4 : (name.startsWith(terms.first) ? 0 : (terms.every(name.contains) ? 1 : (terms.every(url.contains) ? 2 : 3)));
       hits.add((score, r));
     }
     hits.sort((a, b) {
@@ -390,6 +423,7 @@ class ApiWorkspace extends GetxService {
 
   Future<void> saveEnvironment(ApiEnvironment env) async {
     env.updatedAt = nowIso();
+    if (env.cloud == null) await _tidyVariables(env.variables, environment(env.id)?.variables ?? (env.isGlobals ? _g?.variables : null));
     await secrets.persistVariables(env.variables);
     if (env.isGlobals && env.cloud != null) {
       _cg[env.cloud!.scopeKey] = env;
@@ -402,6 +436,21 @@ class ApiWorkspace extends GetxService {
       await _envs.put(env.id, env.toJson());
     }
     _touch();
+  }
+
+  /// Trims keys, drops rows left completely empty and deletes the stored values of removed variables.
+  Future<void> _tidyVariables(List<VariableEntry> vars, List<VariableEntry>? previous) async {
+    for (final v in vars) {
+      v.key = v.key.trim();
+    }
+    vars.removeWhere((v) => v.key.isEmpty && v.value.isEmpty && !v.hasLocalValue && v.secretRef == null);
+    if (previous == null || identical(previous, vars)) return;
+    final kept = {for (final v in vars) ...[v.secretRef, v.localRef]};
+    for (final v in previous) {
+      for (final ref in [v.secretRef, v.localRef]) {
+        if (ref != null && !kept.contains(ref)) await secrets.store.delete(ref);
+      }
+    }
   }
 
   Future<void> deleteEnvironment(String id) async {
@@ -423,7 +472,7 @@ class ApiWorkspace extends GetxService {
 
   static void _applyChanges(List<VariableEntry> vars, Map<String, String?> changes, {required bool linked}) {
     for (final e in changes.entries) {
-      final idx = vars.lastIndexWhere((v) => v.key == e.key && v.enabled);
+      final idx = vars.lastIndexWhere((v) => v.key.trim() == e.key && v.enabled);
       if (linked) {
         if (e.value == null) {
           if (idx >= 0) {
@@ -455,9 +504,16 @@ class ApiWorkspace extends GetxService {
   /// Sets (or with null clears) this phone's own value of a variable of a Postman-linked scope. The shared
   /// value stays as Postman has it; the local value applies only to this key of this scope.
   Future<void> setLocalValue({String? environmentId, String? collectionId, required String variableId, String? value}) async {
+    String? removedRef;
     void apply(List<VariableEntry> vars) {
       final v = vars.where((x) => x.id == variableId).firstOrNull;
       if (v == null) return;
+      if (value == null && (v.extra['localOnly'] == true || v.extra['removedInPostman'] == true)) {
+        // Nothing is left of a variable that existed on this phone only.
+        vars.remove(v);
+        removedRef = v.localRef;
+        return;
+      }
       v
         ..localValue = value
         ..localCleared = value == null;
@@ -468,12 +524,13 @@ class ApiWorkspace extends GetxService {
       if (copy == null) return;
       apply(copy.variables);
       await saveCollection(copy);
-      return;
+    } else {
+      final env = environment(environmentId);
+      if (env == null) return;
+      apply(env.variables);
+      await saveEnvironment(env);
     }
-    final env = environment(environmentId);
-    if (env == null) return;
-    apply(env.variables);
-    await saveEnvironment(env);
+    if (removedRef != null) await secrets.store.delete(removedRef!);
   }
 
   Future<void> applyCollectionVariableChanges(String collectionId, Map<String, String?> changes) async {
@@ -559,6 +616,12 @@ class ApiWorkspace extends GetxService {
 /// [c] must be hydrated (secrets in memory): a linked record's local fingerprint is taken here.
   Future<void> saveCollection(ApiCollection c) async {
     c.updatedAt = nowIso();
+    final prev = _c[c.id];
+    if (c.cloud == null) {
+      await _tidyVariables(c.variables, prev?.variables);
+    } else {
+      await _captureBaseline(c.id, prev?.cloud, () async => (await hydratedCollection(c.id))!, (x) => (x.toJson(), x.auth));
+    }
     c.cloud?.localHash = collectionFingerprint(c);
     await secrets.persistAuth(c.auth);
     await secrets.persistVariables(c.variables);
@@ -577,6 +640,7 @@ class ApiWorkspace extends GetxService {
   /// [f] must be hydrated (see [saveCollection]).
   Future<void> saveFolder(ApiFolder f) async {
     f.updatedAt = nowIso();
+    if (f.cloud != null) await _captureBaseline(f.id, _f[f.id]?.cloud, () async => (await hydratedFolder(f.id))!, (x) => (x.toJson(), x.auth));
     f.cloud?.localHash = folderFingerprint(f);
     await secrets.persistAuth(f.auth);
     await _folders.put(f.id, f.toJson());
@@ -589,6 +653,7 @@ class ApiWorkspace extends GetxService {
   Future<ApiRequest> saveRequest(ApiRequest r) async {
     if (r.collectionId != null && !_r.containsKey(r.id)) r.order = _nextOrder(r.collectionId!, r.folderId);
     r.updatedAt = nowIso();
+    if (r.cloud != null) await _captureBaseline(r.id, _r[r.id]?.cloud, () async => (await hydratedRequest(r.id))!, (x) => (x.toJson(), x.auth));
     // [r] is hydrated at every call site, so its fingerprint matches what a Postman download would give.
     r.cloud?.localHash = requestFingerprint(r);
     await secrets.persistAuth(r.auth);
@@ -604,7 +669,7 @@ class ApiWorkspace extends GetxService {
     await secrets.deleteAuth(r.auth);
     await tokens.delete(id);
     await _requests.delete(id);
-    await _cloud.deleteAll([baselineKey(id), pendingKey(id)]);
+    await _dropAux(id);
   }
 
   Future<void> deleteRequest(String id) async {
@@ -624,6 +689,7 @@ class ApiWorkspace extends GetxService {
         await secrets.deleteAuth(f.auth);
         await tokens.delete(fid);
         await _folders.delete(fid);
+        await _dropAux(fid);
       }
     }
     _touch();
@@ -638,6 +704,7 @@ class ApiWorkspace extends GetxService {
       await secrets.deleteAuth(f.auth);
       await tokens.delete(f.id);
       await _folders.delete(f.id);
+      await _dropAux(f.id);
     }
     final c = _c.remove(id);
     if (c != null) {
@@ -645,6 +712,7 @@ class ApiWorkspace extends GetxService {
       await secrets.deleteVariables(c.variables);
       await tokens.delete(id);
       await _collections.delete(id);
+      await _dropAux(id);
     }
     _touch();
   }
@@ -913,6 +981,64 @@ class ApiWorkspace extends GetxService {
     }
   }
 
+  /// Secret auth values of a baseline or pending record live in secure storage under keys owned by it.
+  static String _auxSecretKey(String key, String param) => 'devfriend.secret.api.$key-$param';
+
+  /// Writes a baseline or pending copy. [auth] carries the secret values (kept only in secure storage); null
+  /// means they are not known, which a later rollback must not mistake for "there were none".
+  Future<void> _putAux(String key, String id, Map<String, dynamic> record, {ApiAuth? auth, bool secretsKnown = false}) async {
+    await _deleteAuxSecrets(key);
+    final params = <String>[];
+    if (auth != null) {
+      for (final e in auth.values.entries) {
+        if (!AuthTypes.isSecretParam(auth.type, e.key) || e.value.isEmpty || isPureReference(e.value)) continue;
+        await secrets.store.write(_auxSecretKey(key, e.key), e.value);
+        params.add(e.key);
+      }
+    }
+    await _cloud.put(key, {..._auxRecord(key, id, record), if (secretsKnown) 'secretParams': params});
+  }
+
+  Future<void> _deleteAuxSecrets(String key) async {
+    for (final p in jsonList(jsonMap(_cloud.get(key))['secretParams'])) {
+      await secrets.store.delete(_auxSecretKey(key, str(p)));
+    }
+  }
+
+  /// Fills [auth] with the secret values stored for [key]. False when they were never captured or are gone.
+  Future<bool> _readAuxSecrets(String key, ApiAuth? auth) async {
+    final params = jsonMap(_cloud.get(key))['secretParams'];
+    if (params is! List) return false;
+    var ok = true;
+    for (final p in params.map(str)) {
+      final v = await secrets.store.read(_auxSecretKey(key, p));
+      if (v == null) {
+        auth?.missingSecrets.add(p);
+        ok = false;
+      } else {
+        auth?.values[p] = v;
+      }
+    }
+    return ok;
+  }
+
+  Future<void> _dropAux(String id) async {
+    for (final key in [baselineKey(id), pendingKey(id)]) {
+      await _deleteAuxSecrets(key);
+      await _cloud.delete(key);
+    }
+  }
+
+  /// Before the first local change to a linked record that still matches Postman: keeps that version, with its
+  /// secret values, so the change can be rolled back without a download.
+  Future<void> _captureBaseline<T>(String id, CloudLink? stored, Future<T> Function() hydrated, (Map<String, dynamic>, ApiAuth?) Function(T) read) async {
+    if (stored == null || stored.hasLocalChanges || stored.state == CloudState.conflict) return;
+    final key = baselineKey(id);
+    final (json, auth) = read(await hydrated());
+    final known = jsonMap(jsonMap(_cloud.get(key))['request']);
+    await _putAux(key, id, known.isEmpty ? json : known, auth: auth, secretsKnown: true);
+  }
+
   Map<String, dynamic> _auxRecord(String key, String requestId, Map<String, dynamic> request) => {
         'id': key,
         'schema': apiRecordSchema,
@@ -944,6 +1070,189 @@ class ApiWorkspace extends GetxService {
         for (final r in _r.values)
           if (r.collectionId == collectionId && r.cloud != null && test(r.cloud!)) r,
       ];
+
+  /// Folders of a linked collection that need attention.
+  List<ApiFolder> foldersWithState(String collectionId, bool Function(CloudLink) test) => [
+        for (final f in _f.values)
+          if (f.collectionId == collectionId && f.cloud != null && test(f.cloud!)) f,
+      ];
+
+  // ───────────────────────────────────────────────────────── rollback of local changes
+
+  CloudLink? _linkOf(LinkedKind kind, String id) => switch (kind) {
+        LinkedKind.collection => _c[id]?.cloud,
+        LinkedKind.folder => _f[id]?.cloud,
+        LinkedKind.request => _r[id]?.cloud,
+      };
+
+  /// What [rollback] would undo. null when the record is gone or not linked to Postman.
+  Future<RollbackPreview?> rollbackPreview(LinkedKind kind, String id) async {
+    final link = _linkOf(kind, id);
+    if (link == null) return null;
+    final key = baselineKey(id);
+    final base = jsonMap(jsonMap(_cloud.get(key))['request']);
+    final restorable = base.isNotEmpty;
+    final name = switch (kind) { LinkedKind.collection => _c[id]!.name, LinkedKind.folder => _f[id]!.name, LinkedKind.request => _r[id]!.name };
+    var changes = const <FieldChange>[];
+    if (restorable) {
+      Future<void> fill(ApiAuth? to, ApiAuth? local) async {
+        if (!await _readAuxSecrets(key, to) && to != null && local?.type == to.type) {
+          // Unknown base secret: compare the rest of the auth fields only.
+          for (final e in local!.values.entries) {
+            if (AuthTypes.isSecretParam(to.type, e.key)) to.values.putIfAbsent(e.key, () => e.value);
+          }
+        }
+      }
+
+      switch (kind) {
+        case LinkedKind.request:
+          final local = (await hydratedRequest(id))!;
+          final to = ApiRequest.fromJson(base);
+          await fill(to.auth, local.auth);
+          changes = requestDiff(local, to);
+        case LinkedKind.folder:
+          final local = (await hydratedFolder(id))!;
+          final to = ApiFolder.fromJson(base);
+          await fill(to.auth, local.auth);
+          changes = containerDiff(beforeName: local.name, afterName: to.name, beforeDescription: local.description, afterDescription: to.description, beforeAuth: local.auth, afterAuth: to.auth, beforeEvents: local.events, afterEvents: to.events);
+        case LinkedKind.collection:
+          final local = (await hydratedCollection(id))!;
+          final to = ApiCollection.fromJson(base);
+          await fill(to.auth, local.auth);
+          changes = containerDiff(beforeName: local.name, afterName: to.name, beforeDescription: local.description, afterDescription: to.description, beforeAuth: local.auth, afterAuth: to.auth, beforeEvents: local.events, afterEvents: to.events);
+      }
+    }
+    return RollbackPreview(kind: kind, id: id, name: name, changes: changes, restorable: restorable, link: link, hasDraft: kind == LinkedKind.request && hasDraft(id));
+  }
+
+  /// Discards the local changes of exactly one linked record and restores its last synced version. Other
+  /// records, variables' local values, favorites, assertions and chosen files are kept, and nothing is sent to
+  /// Postman. A record in conflict also returns to the last synced version; the newer Postman version arrives
+  /// with the next sync, because the phone copy no longer has changes to protect.
+  Future<RollbackResult> rollback(LinkedKind kind, String id) async {
+    final stored = _linkOf(kind, id);
+    if (stored == null) return RollbackResult.notLinked;
+    final key = baselineKey(id);
+    final base = jsonMap(jsonMap(_cloud.get(key))['request']);
+    final link = stored.copy()
+      ..localHash = stored.baseHash
+      ..pendingRemoteHash = null
+      ..state = stored.state == CloudState.remoteDeleted ? CloudState.remoteDeleted : CloudState.synced;
+    // Without a stored copy the content stays until the next sync, which then replaces it.
+    var complete = false;
+
+    /// Puts the base secrets into [to]; reuses the local secure-storage slots and removes unused ones.
+    Future<void> restoreAuth(ApiAuth? to, ApiAuth? local, String Function() fingerprint) async {
+      final lost = <String>{};
+      final known = await _readAuxSecrets(key, to);
+      if (!known && to != null && local?.type == to.type) {
+        // Older baselines did not keep secrets: the phone's value is right only if the fingerprint proves it.
+        final added = <String>[];
+        for (final e in local!.values.entries) {
+          if (!AuthTypes.isSecretParam(to.type, e.key) || (to.values[e.key] ?? '').isNotEmpty) continue;
+          to.values[e.key] = e.value;
+          added.add(e.key);
+        }
+        if (fingerprint() != stored.baseHash) {
+          for (final p in added) {
+            to.values.remove(p);
+          }
+          lost.addAll(added);
+        }
+      }
+      complete = fingerprint() == stored.baseHash;
+      if (to != null) {
+        to.secretRefs = {
+          if (local != null && local.type == to.type)
+            for (final e in local.secretRefs.entries)
+              if ((to.values[e.key] ?? '').isNotEmpty) e.key: e.value,
+        };
+        await secrets.persistAuth(to);
+        // A reference without a stored value reads as "secret missing", never as an empty secret.
+        for (final p in lost) {
+          to.secretRefs[p] = ApiSecrets.newRef();
+        }
+      }
+      for (final ref in {...?local?.secretRefs.values}.difference({...?to?.secretRefs.values})) {
+        await secrets.store.delete(ref);
+      }
+    }
+
+    void finish() {
+      // Unverified content must be read again: forgetting the remote version makes the next sync replace it.
+      if (!complete) link.remoteHash = null;
+    }
+
+    switch (kind) {
+      case LinkedKind.request:
+        final local = (await hydratedRequest(id))!;
+        var next = _r[id]!;
+        if (base.isNotEmpty) {
+          next = carryLocalRequestFields(ApiRequest.fromJson(base), local)
+            ..collectionId = local.collectionId
+            ..folderId = local.folderId
+            ..order = local.order;
+          await restoreAuth(next.auth, local.auth, () => requestFingerprint(next));
+        }
+        finish();
+        next
+          ..cloud = link
+          ..updatedAt = nowIso();
+        await _requests.put(id, next.toJson());
+        _r[id] = ApiRequest.fromJson(next.toJson());
+        if (hasDraft(id)) await discardDraft(id);
+      case LinkedKind.folder:
+        final next = (await hydratedFolder(id))!;
+        if (base.isNotEmpty) {
+          final b = ApiFolder.fromJson(base);
+          final localAuth = next.auth;
+          next
+            ..name = b.name
+            ..description = b.description
+            ..events = b.events
+            ..auth = b.auth;
+          await restoreAuth(next.auth, localAuth, () => folderFingerprint(next));
+        }
+        finish();
+        next
+          ..cloud = link
+          ..updatedAt = nowIso();
+        await _folders.put(id, next.toJson());
+        _f[id] = ApiFolder.fromJson(next.toJson());
+      case LinkedKind.collection:
+        final next = (await hydratedCollection(id))!;
+        if (base.isNotEmpty) {
+          final b = ApiCollection.fromJson(base);
+          final localAuth = next.auth;
+          next
+            ..name = b.name
+            ..description = b.description
+            ..events = b.events
+            ..auth = b.auth;
+          await restoreAuth(next.auth, localAuth, () => collectionFingerprint(next));
+        }
+        finish();
+        next
+          ..cloud = link
+          ..updatedAt = nowIso();
+        await _collections.put(id, next.toJson());
+        _c[id] = ApiCollection.fromJson(next.toJson());
+    }
+    await _deleteAuxSecrets(pendingKey(id));
+    await _cloud.delete(pendingKey(id));
+    if (!complete || stored.state == CloudState.conflict) await _forceDownload(kind == LinkedKind.collection ? id : (_r[id]?.collectionId ?? _f[id]?.collectionId));
+    _touch();
+    return complete ? RollbackResult.restored : RollbackResult.needsSync;
+  }
+
+  /// Sync skips a collection that Postman has not changed since the last download. Forgetting that date makes
+  /// the next sync read it again.
+  Future<void> _forceDownload(String? collectionId) async {
+    final c = _c[collectionId];
+    if (c?.cloud == null) return;
+    c!.cloud!.remoteUpdatedAt = null;
+    await _collections.put(c.id, c.toJson());
+  }
 
   /// Merges a downloaded collection into its local copy (or creates it) and writes the result. The
   /// collection record is written first so an interrupted refresh can be completed by the next one; every
@@ -995,13 +1304,31 @@ class ApiWorkspace extends GetxService {
       }
       await Future<void>.delayed(Duration.zero);
     }
+    // A record that follows Postman again needs no copy of an older version.
+    for (final id in [
+      ...m.baselines.keys,
+      for (final f in m.folders)
+        if (!(f.cloud?.hasLocalChanges ?? true)) f.id,
+      if (!c.cloud!.hasLocalChanges) c.id,
+    ]) {
+      if (_cloud.containsKey(baselineKey(id))) {
+        await _deleteAuxSecrets(baselineKey(id));
+        await _cloud.delete(baselineKey(id));
+      }
+    }
+    for (final e in m.pendingRemote.entries) {
+      final p = ApiRequest.fromJson(e.value);
+      await _putAux(pendingKey(e.key), e.key, p.toJson(), auth: p.auth, secretsKnown: true);
+    }
     final aux = <String, dynamic>{
       for (final e in m.baselines.entries) baselineKey(e.key): _auxRecord(baselineKey(e.key), e.key, e.value),
-      for (final e in m.pendingRemote.entries) pendingKey(e.key): _auxRecord(pendingKey(e.key), e.key, e.value),
     };
     if (aux.isNotEmpty) await _cloud.putAll(aux);
     // A request that follows Postman again has no pending remote version any more.
-    final cleared = [for (final id in m.baselines.keys) pendingKey(id)];
+    final cleared = [for (final id in m.baselines.keys) if (_cloud.containsKey(pendingKey(id))) pendingKey(id)];
+    for (final key in cleared) {
+      await _deleteAuxSecrets(key);
+    }
     if (cleared.isNotEmpty) await _cloud.deleteAll(cleared);
     for (final ref in m.staleSecretRefs) {
       try {
@@ -1067,7 +1394,8 @@ class ApiWorkspace extends GetxService {
     await secrets.persistAuth(saved.auth);
     final baseline = (verified.copy()..id = saved.id).toJson();
     await _requests.put(saved.id, saved.toJson());
-    await _cloud.put(baselineKey(saved.id), _auxRecord(baselineKey(saved.id), saved.id, baseline));
+    await _putAux(baselineKey(saved.id), saved.id, baseline, auth: verified.auth, secretsKnown: true);
+    await _deleteAuxSecrets(pendingKey(saved.id));
     await _cloud.delete(pendingKey(saved.id));
     _r[saved.id] = ApiRequest.fromJson(saved.toJson());
     _touch();
@@ -1093,11 +1421,12 @@ class ApiWorkspace extends GetxService {
       ..pendingRemoteHash = null
       ..verifiedAt = nowIso();
     merged.updatedAt = nowIso();
-    // The pending copy is stored without secret values: the phone keeps its own stored secrets.
-    await secrets.hydrateAuth(merged.auth);
+    // The Postman version brings its own secret auth values; without them the phone keeps its stored ones.
+    if (!await _readAuxSecrets(pendingKey(requestId), merged.auth)) await secrets.hydrateAuth(merged.auth);
     await secrets.persistAuth(merged.auth);
     await _requests.put(merged.id, merged.toJson());
-    await _cloud.put(baselineKey(requestId), _auxRecord(baselineKey(requestId), requestId, pending.toJson()));
+    await _putAux(baselineKey(requestId), requestId, pending.toJson(), auth: merged.auth, secretsKnown: true);
+    await _deleteAuxSecrets(pendingKey(requestId));
     await _cloud.delete(pendingKey(requestId));
     _r[merged.id] = ApiRequest.fromJson(merged.toJson());
     _touch();
@@ -1120,7 +1449,11 @@ class ApiWorkspace extends GetxService {
       ..state = CloudState.synced
       ..pendingRemoteHash = null;
     await _requests.put(local.id, local.toJson());
-    if (pending != null) await _cloud.put(baselineKey(requestId), _auxRecord(baselineKey(requestId), requestId, pending.toJson()));
+    if (pending != null) {
+      final known = await _readAuxSecrets(pendingKey(requestId), pending.auth);
+      await _putAux(baselineKey(requestId), requestId, pending.toJson(), auth: pending.auth, secretsKnown: known);
+    }
+    await _deleteAuxSecrets(pendingKey(requestId));
     await _cloud.delete(pendingKey(requestId));
     _touch();
   }
@@ -1135,7 +1468,7 @@ class ApiWorkspace extends GetxService {
       ..pendingRemoteHash = remoteHash
       ..verifiedAt = nowIso();
     await _requests.put(r.id, r.toJson());
-    await _cloud.put(pendingKey(requestId), _auxRecord(pendingKey(requestId), requestId, (remote.copy()..id = requestId).toJson()));
+    await _putAux(pendingKey(requestId), requestId, (remote.copy()..id = requestId).toJson(), auth: remote.auth, secretsKnown: true);
     _touch();
   }
 
@@ -1153,7 +1486,7 @@ class ApiWorkspace extends GetxService {
     if (r == null) return;
     r.cloud = null;
     await _requests.put(r.id, r.toJson());
-    await _cloud.deleteAll([baselineKey(requestId), pendingKey(requestId)]);
+    await _dropAux(requestId);
     _touch();
   }
 

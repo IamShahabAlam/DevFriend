@@ -72,7 +72,7 @@ class SessionsView extends GetView<SessionsController> {
             ? const DfEmptyState(
                 icon: Icons.bolt_outlined,
                 title: 'Nothing is running',
-                message: 'Network simulation, mock location and the floating inspector appear here while active. Opening a tool never starts a session automatically.',
+                message: 'Network simulation, mock location and the floating inspector appear here while active.',
               )
             : Column(
                 children: [
@@ -115,7 +115,7 @@ class SessionsView extends GetView<SessionsController> {
                       ),
                     ),
                   const DfBanner(
-                    'Stop All only affects DevFriend-owned VPN, mock location, capture and overlays. Settings you changed manually (e.g. developer options) are not reverted automatically.',
+                    'Stop All does not revert settings you changed yourself, such as developer options.',
                   ),
                 ],
               ),

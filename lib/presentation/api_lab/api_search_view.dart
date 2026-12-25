@@ -10,7 +10,7 @@ import '../../app/utils/custom_widgets/df_page.dart';
 import 'api_home_view.dart';
 import '../../data/repositories/api_lab/api_workspace.dart';
 import '../../domain/api_lab/model.dart';
-import 'widgets/api_widgets.dart';
+import 'widgets/variable_fields.dart';
 
 /// API-S04 request search: name, method, raw URL, collection and folder names, with a method filter.
 class ApiSearchController extends GetxController {
@@ -20,18 +20,25 @@ class ApiSearchController extends GetxController {
   final hits = <RequestHit>[].obs;
   final text = TextEditingController();
   Timer? _debounce;
+  Worker? _worker;
 
   @override
   void onInit() {
     super.onInit();
     ws.ensureLoaded().then((_) => run());
-    ever(ws.revision, (_) => run());
+    _worker = ever(ws.revision, (_) => run());
   }
 
   void onQuery(String s) {
     query.value = s;
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 150), run);
+  }
+
+  void clear() {
+    text.clear();
+    query.value = '';
+    run();
   }
 
   void setMethod(String? m) {
@@ -48,6 +55,8 @@ class ApiSearchController extends GetxController {
   @override
   void onClose() {
     _debounce?.cancel();
+    _worker?.dispose();
+    text.dispose();
     super.onClose();
   }
 }
@@ -69,38 +78,41 @@ class ApiSearchView extends GetView<ApiSearchController> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextField(
-            key: const ValueKey('api-search-field'),
-            controller: c.text,
-            autofocus: true,
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'Name, URL, method, folder…'),
-            onChanged: c.onQuery,
-          ),
-          const SizedBox(height: 8),
+          Obx(() => TextField(
+                key: const ValueKey('api-search-field'),
+                controller: c.text,
+                autofocus: true,
+                autocorrect: false,
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                  hintText: 'Name, path, method, folder…',
+                  suffixIcon: c.query.value.isEmpty ? null : DfRowIcon(Icons.close_rounded, tooltip: 'Clear search', onPressed: c.clear),
+                ),
+                onChanged: c.onQuery,
+              )),
+          const SizedBox(height: 4),
           Obx(() => DfChoiceChips<String>(
                 values: const ['All', ...standardMethods],
                 selected: c.method.value ?? 'All',
                 label: (m) => m,
                 onSelected: (m) => c.setMethod(m == 'All' ? null : m),
               )),
-          const SizedBox(height: 8),
-          const Align(alignment: Alignment.centerLeft, child: EnvChip()),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           Obx(() {
             final hits = c.hits;
             if (c.query.value.trim().isEmpty && c.method.value == null) {
-              return const DfEmptyState(icon: Icons.manage_search_rounded, title: 'Search your requests', message: 'Try a request name, a path like /users, a host, or pick a method.');
+              return const DfEmptyState(icon: Icons.manage_search_rounded, title: 'Search your requests', message: 'Try a name, a path like /users, or pick a method.');
             }
             if (hits.isEmpty) {
-              return const DfEmptyState(icon: Icons.search_off_rounded, title: 'No matching requests', message: 'Search matches request names, methods, URLs, collection and folder names.');
+              return const DfEmptyState(icon: Icons.search_off_rounded, title: 'No matching requests', message: 'Nothing has this name, path, method or folder.');
             }
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('${hits.length}${hits.length >= 200 ? '+' : ''} results', style: context.tt.bodySmall)),
+                Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('${hits.length}${hits.length >= 200 ? '+' : ''} result${hits.length == 1 ? '' : 's'}', style: context.tt.bodySmall)),
                 DfListGroup(children: [
                   for (final h in hits)
-                    RequestTile(h.request, breadcrumb: h.breadcrumb, onTap: () => Get.toNamed<void>(PageNames.apiRequest, arguments: {'requestId': h.request.id})),
+                    RequestTile(h.request, breadcrumb: h.breadcrumb, highlight: searchTerms(c.query.value), onTap: () => Get.toNamed<void>(PageNames.apiRequest, arguments: {'requestId': h.request.id})),
                 ]),
               ],
             );

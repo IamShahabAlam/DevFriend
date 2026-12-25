@@ -171,7 +171,6 @@ class Base64View extends GetView<Base64Controller> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const KitIntro(icon: Icons.code_rounded, text: 'Encode or decode UTF-8 text and files. Standard (RFC 4648 §4) and URL-safe (§5) alphabets.'),
           const DfBanner('Base64 is an encoding, not encryption: anyone can decode it.', tone: DfTone.info),
           const SizedBox(height: 12),
           DfCard(

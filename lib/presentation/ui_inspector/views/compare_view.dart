@@ -176,7 +176,7 @@ class CompareView extends GetView<CompareController> {
           ),
           if (controller.error.value != null) ...[const SizedBox(height: 8), DfBanner(controller.error.value!, tone: DfTone.warning)],
           if (!controller.bothLoaded)
-            const DfEmptyState(icon: Icons.compare_rounded, title: 'Two images needed', message: 'Pick a baseline and a current screenshot (PNG or JPEG). Nothing is uploaded; originals are not modified.')
+            const DfEmptyState(icon: Icons.compare_rounded, title: 'Two images needed', message: 'Pick a baseline and a current screenshot (PNG or JPEG).')
           else ...[
             const SizedBox(height: 12),
             if (!controller.sameSize) _AlignmentCard(c: controller),

@@ -21,6 +21,7 @@ import '../../domain/api_lab/runner.dart';
 import 'runner_view.dart';
 import '../../data/services/api_lab/api_lab_service.dart';
 import 'widgets/api_widgets.dart';
+import 'widgets/variable_fields.dart';
 
 /// Candidate for comparison: a saved response or the latest editor response.
 class CompareCandidate {
@@ -48,11 +49,33 @@ class HistoryController extends GetxController {
   final section = 'History'.obs;
   final selected = <String>[].obs;
   final ready = false.obs;
+  final search = TextEditingController();
+  final query = ''.obs;
 
   @override
   void onInit() {
     super.onInit();
     Future.wait([store.ensureLoaded(), ws.ensureLoaded()]).then((_) => ready.value = true);
+  }
+
+  @override
+  void onClose() {
+    search.dispose();
+    super.onClose();
+  }
+
+  /// History entries whose name, URL, method or status contains every search term.
+  List<HistoryEntry> get visibleHistory {
+    final terms = searchTerms(query.value);
+    return [
+      for (final e in store.history)
+        if (terms.every('${e.method} ${e.name} ${e.url} ${e.statusLabel}'.toLowerCase().contains)) e,
+    ];
+  }
+
+  void clearSearch() {
+    search.clear();
+    query.value = '';
   }
 
   List<CompareCandidate> get candidates => [
@@ -146,30 +169,55 @@ class HistoryView extends GetView<HistoryController> {
   List<Widget> _history(BuildContext context) {
     final c = controller;
     final h = c.store.history;
+    final shown = c.visibleHistory;
     return [
-      Row(children: [
-        Expanded(child: Text('Local redacted history · ${h.length} entries · kept 30 days, max $historyMaxEntries', style: context.tt.bodySmall)),
-        if (h.isNotEmpty) TextButton(onPressed: c.clearHistory, child: const Text('Clear')),
-      ]),
+      if (h.isNotEmpty)
+        Row(children: [
+          Expanded(
+            child: TextField(
+              key: const ValueKey('api-history-search'),
+              controller: c.search,
+              onChanged: (v) => c.query.value = v,
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: 'Search name, URL, method or status',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: c.query.value.isEmpty ? null : IconButton(tooltip: 'Clear search', icon: const Icon(Icons.clear_rounded), onPressed: c.clearSearch),
+              ),
+            ),
+          ),
+          IconButton(tooltip: 'Export history (no secrets)', icon: const Icon(Icons.ios_share_rounded), onPressed: c.exportHistory),
+          IconButton(tooltip: 'Clear history', icon: const Icon(Icons.delete_sweep_outlined), onPressed: c.clearHistory),
+        ]),
+      if (h.isNotEmpty) const SizedBox(height: 8),
       if (!c.ws.historyEnabled.value) const Padding(padding: EdgeInsets.only(bottom: 8), child: DfBanner('History recording is off (request Settings tab).', tone: DfTone.info)),
       if (h.isEmpty)
         DfEmptyState(icon: Icons.history_rounded, title: 'No request history', message: 'Requests you send appear here as redacted metadata (no bodies or secrets).', action: 'New request', onAction: () => Get.toNamed<void>(PageNames.apiRequest))
+      else if (shown.isEmpty)
+        DfEmptyState(icon: Icons.search_off_rounded, title: 'No matching history', message: 'Nothing matches “${c.query.value}”.', action: 'Clear search', onAction: c.clearSearch)
       else ...[
         DfListGroup(children: [
-          for (final e in h.take(200))
+          for (final e in shown.take(200))
             ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
               title: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 MethodBadge(e.method),
                 Text(e.name, style: context.tt.titleSmall),
                 DfStatusChip(e.statusLabel, tone: e.status == null ? DfTone.error : (e.status! < 400 ? DfTone.success : DfTone.warning)),
               ]),
-              subtitle: Text('${e.url}\n${Format.relative(e.created)} · ${e.durationMs} ms · ${Format.bytes(e.bodyBytes)}', style: context.tt.bodySmall, maxLines: 3, overflow: TextOverflow.ellipsis),
+              subtitle: Text.rich(
+                TextSpan(children: [
+                  highlightSpan(context, e.url, searchTerms(c.query.value), style: context.tt.bodySmall),
+                  TextSpan(text: '\n${Format.relative(e.created)} · ${e.durationMs} ms · ${Format.bytes(e.bodyBytes)}', style: context.tt.bodySmall),
+                ]),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
               onTap: () => _historySheet(context, e),
             ),
         ]),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(onPressed: c.exportHistory, icon: const Icon(Icons.ios_share_rounded), label: const Text('Export redacted metadata')),
+        const SizedBox(height: 8),
+        Text('${shown.length} of ${h.length} · kept 30 days, max $historyMaxEntries · no bodies or secrets', style: context.tt.bodySmall),
       ],
     ];
   }
@@ -191,8 +239,6 @@ class HistoryView extends GetView<HistoryController> {
               Text('${e.method} ${e.url}', style: AppTheme.mono(s)),
               const SizedBox(height: 4),
               Text('${e.statusLabel} · ${e.durationMs} ms · ${Format.bytes(e.bodyBytes)} · ${Format.dateTime(e.created)}', style: s.tt.bodySmall),
-              const SizedBox(height: 4),
-              Text('History keeps redacted metadata only; the response body was not stored.', style: s.tt.bodySmall),
               const SizedBox(height: 12),
               FilledButton(
                 onPressed: () {
@@ -219,7 +265,7 @@ class HistoryView extends GetView<HistoryController> {
     final c = controller;
     final cands = c.candidates;
     return [
-      Text('Saved responses are stored encrypted (body up to 2 MB). Select two to compare.', style: context.tt.bodySmall),
+      Text('Select two to compare.', style: context.tt.bodySmall),
       const SizedBox(height: 8),
       if (cands.isEmpty)
         const DfEmptyState(icon: Icons.bookmarks_outlined, title: 'No saved responses', message: 'Use Save in a response to keep it here and compare it later.')

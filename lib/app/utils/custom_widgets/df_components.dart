@@ -7,7 +7,7 @@ import 'df_local.dart';
 
 /// Bordered surface card.
 class DfCard extends StatelessWidget {
-  const DfCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.onTap, this.color});
+  const DfCard({super.key, required this.child, this.padding = const EdgeInsets.all(12), this.onTap, this.color});
   final Widget child;
   final EdgeInsets padding;
   final VoidCallback? onTap;
@@ -25,7 +25,7 @@ class DfCard extends StatelessWidget {
 
 /// Section title with optional trailing action (e.g. "View all").
 class DfSectionHeader extends StatelessWidget {
-  const DfSectionHeader(this.title, {super.key, this.action, this.onAction, this.padding = const EdgeInsets.fromLTRB(0, 20, 0, 10)});
+  const DfSectionHeader(this.title, {super.key, this.action, this.onAction, this.padding = const EdgeInsets.fromLTRB(0, 12, 0, 6)});
   final String title;
   final String? action;
   final VoidCallback? onAction;
@@ -47,7 +47,7 @@ class DfSectionHeader extends StatelessWidget {
 
 /// Rounded tinted icon used for modules/tools.
 class DfIconBadge extends StatelessWidget {
-  const DfIconBadge(this.icon, {super.key, this.module = 'NET', this.size = 40});
+  const DfIconBadge(this.icon, {super.key, this.module = 'NET', this.size = 34});
   final IconData icon;
   final String module;
   final double size;
@@ -73,9 +73,51 @@ class DfListGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       clipBehavior: Clip.antiAlias,
-      child: Column(children: [for (var i = 0; i < children.length; i++) ...[if (i > 0) const Divider(indent: 16, endIndent: 16), children[i]]]),
+      child: Column(children: [for (var i = 0; i < children.length; i++) ...[if (i > 0) const Divider(indent: 12, endIndent: 12), children[i]]]),
     );
   }
+}
+
+/// Small icon button for rows: 36 px wide, compact, with a tooltip.
+class DfRowIcon extends StatelessWidget {
+  const DfRowIcon(this.icon, {super.key, required this.tooltip, required this.onPressed, this.color, this.selected = false});
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final Color? color;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        isSelected: selected,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+        style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+        icon: Icon(icon, size: 20, color: color ?? (selected ? context.cs.primary : context.df.textMuted)),
+      );
+}
+
+/// Two related controls side by side; stacked when the space per control gets too small (narrow phones,
+/// large text).
+class DfPair extends StatelessWidget {
+  const DfPair(this.first, this.second, {super.key, this.minWidth = 300, this.gap = 8, this.flex = (1, 1)});
+  final Widget first;
+  final Widget second;
+  final double minWidth;
+  final double gap;
+  final (int, int) flex;
+
+  /// Whether [width] is enough for a pair at the current text size.
+  static bool fits(BuildContext context, double width, [double minWidth = 300]) => width / MediaQuery.textScalerOf(context).scale(1) >= minWidth;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, box) => fits(context, box.maxWidth, minWidth)
+            ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(flex: flex.$1, child: first), SizedBox(width: gap), Expanded(flex: flex.$2, child: second)])
+            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [first, SizedBox(height: gap), second]),
+      );
 }
 
 /// Standard navigation/info row.
@@ -93,7 +135,8 @@ class DfTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+      horizontalTitleGap: 12,
       leading: leading ?? (icon == null ? null : DfIconBadge(icon!, module: module)),
       title: Text(title, style: context.tt.titleSmall),
       subtitle: subtitle == null ? null : Text(subtitle!, style: context.tt.bodySmall),
@@ -122,7 +165,7 @@ class DfStatTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(DfTokens.rMedium),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Semantics(
             label: '$label $value ${unit ?? ''}',
             excludeSemantics: true,
@@ -130,7 +173,7 @@ class DfStatTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(label, style: context.tt.bodySmall),
-                const SizedBox(height: 4),
+                const SizedBox(height: 2),
                 Text.rich(
                   TextSpan(children: [
                     TextSpan(text: value, style: context.tt.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
@@ -180,7 +223,7 @@ class DfStatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final (fg, bg) = tone.colors(context.df);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(DfTokens.rSmall)),
       // A Wrap (not a Row): at large text scales in narrow space the label wraps instead of overflowing.
       child: Wrap(
@@ -217,23 +260,23 @@ class DfBanner extends StatelessWidget {
         };
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(DfTokens.rMedium)),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(ic, color: fg, size: 20),
-          const SizedBox(width: 10),
+          Icon(ic, color: fg, size: 18),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (title != null) Text(title!, style: TextStyle(color: fg, fontWeight: FontWeight.w700)),
-                Text(message, style: TextStyle(color: context.df.text, height: 1.35)),
+                Text(message, style: TextStyle(color: context.df.text, fontSize: 13, height: 1.35)),
                 if (action != null)
                   Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: TextButton(style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(48, 36), foregroundColor: fg), onPressed: onAction, child: Text(action!)),
+                    padding: const EdgeInsets.only(top: 2),
+                    child: TextButton(style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(48, 32), foregroundColor: fg), onPressed: onAction, child: Text(action!)),
                   ),
               ],
             ),
@@ -263,7 +306,8 @@ class DfCapabilityBanner extends StatelessWidget {
       capability.reason ?? capability.status.label,
       title: feature == null ? capability.status.label : '$feature: ${capability.status.label}',
       tone: tone,
-      action: capability.action,
+      // Without a handler the hint stays in the text; a button that can never be pressed only confuses.
+      action: onAction == null ? null : capability.action,
       onAction: onAction,
     );
   }
@@ -281,21 +325,21 @@ class DfEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 64,
-            height: 64,
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(color: context.df.surfaceMuted, shape: BoxShape.circle),
-            child: Icon(icon, size: 30, color: context.df.textMuted),
+            child: Icon(icon, size: 22, color: context.df.textMuted),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 8),
           Text(title, style: context.tt.titleMedium, textAlign: TextAlign.center),
-          const SizedBox(height: 6),
-          Text(message, style: context.tt.bodyMedium?.copyWith(color: context.df.textMuted), textAlign: TextAlign.center),
-          if (action != null) ...[const SizedBox(height: 16), FilledButton.tonal(onPressed: onAction, child: Text(action!))],
+          const SizedBox(height: 2),
+          Text(message, style: context.tt.bodySmall?.copyWith(color: context.df.textMuted), textAlign: TextAlign.center),
+          if (action != null) ...[const SizedBox(height: 8), FilledButton.tonal(onPressed: onAction, child: Text(action!))],
         ],
       ),
     );
@@ -318,14 +362,14 @@ class DfChoiceChips<T> extends StatelessWidget {
         children: [
           for (final v in values)
             Padding(
-              padding: const EdgeInsets.only(right: 8),
+              padding: const EdgeInsets.only(right: 6),
               child: ChoiceChip(
                 label: Text(label(v)),
                 selected: v == selected,
                 onSelected: (_) => onSelected(v),
                 selectedColor: context.df.infoBg,
                 side: BorderSide(color: v == selected ? context.cs.primary : context.df.border),
-                labelStyle: TextStyle(color: v == selected ? context.cs.primary : context.df.text, fontWeight: FontWeight.w600),
+                labelStyle: TextStyle(fontFamily: DfTokens.fontFamily, fontSize: 13, color: v == selected ? context.cs.primary : context.df.text, fontWeight: FontWeight.w600),
               ),
             ),
         ],
@@ -353,7 +397,8 @@ class DfAdvancedSection extends StatelessWidget {
           leading: const Icon(Icons.tune_rounded),
           title: Text(title, style: context.tt.titleSmall),
           subtitle: summary == null ? null : Text(summary!, style: context.tt.bodySmall),
-          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           children: children,
         ),
       ),
@@ -405,7 +450,7 @@ class DfSliderField extends StatelessWidget {
             children: [
               Expanded(child: Text(label, style: context.tt.titleSmall)),
               SizedBox(
-                width: 110,
+                width: 96,
                 child: TextField(
                   controller: c.text,
                   textAlign: TextAlign.right,
@@ -417,7 +462,9 @@ class DfSliderField extends StatelessWidget {
               ),
             ],
           ),
-          Slider(
+          SizedBox(
+            height: 36,
+            child: Slider(
             value: value.clamp(min, max),
             min: min,
             max: max,
@@ -429,7 +476,7 @@ class DfSliderField extends StatelessWidget {
               c.setError(null);
               onChanged(double.parse(_fmt(v)));
             },
-          ),
+          )),
         ],
       ),
     );

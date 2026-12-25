@@ -139,7 +139,7 @@ class SensorsTestView extends GetView<SensorsTestController> {
       body: Obx(() => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const DfBanner('Readings start only when you tap Start and stop when you leave or switch apps. Nothing is recorded.'),
+              const DfBanner('Readings stop when you leave this screen. Nothing is recorded.'),
               const SizedBox(height: 12),
               controller.running.value
                   ? OutlinedButton.icon(onPressed: controller.stop, icon: const Icon(Icons.stop_rounded), label: const Text('Stop readings'))
@@ -156,7 +156,7 @@ class SensorsTestView extends GetView<SensorsTestController> {
                   ),
               ]),
               const SizedBox(height: 8),
-              Text('Compass: the magnetometer gives the magnetic field in µT per axis; heading depends on device tilt and is not computed.', style: context.tt.bodySmall),
+              Text('The magnetometer shows the field per axis in µT, not a compass heading.', style: context.tt.bodySmall),
               const DfSectionHeader('Sensors reported by the system'),
               if (controller.inventoryError.value != null)
                 DfBanner(controller.inventoryError.value!, tone: DfTone.error, action: 'Try again', onAction: controller.loadInventory)

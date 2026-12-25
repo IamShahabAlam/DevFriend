@@ -209,7 +209,7 @@ class LocationPickerView extends GetView<LocationPickerController> {
                 ),
               ),
               const SizedBox(height: 4),
-              Text('Address search needs a configured geocoding provider; none is configured, so search covers coordinates and saved places only.', style: context.tt.bodySmall),
+              Text('Finds coordinates and saved places, not addresses.', style: context.tt.bodySmall),
               const SizedBox(height: 12),
               LocMap(
                 markers: [

@@ -329,13 +329,69 @@ class PostmanController extends GetxController {
     }
   }
 
-  /// Linked requests of the connected account that need attention.
-  List<ApiRequest> attention() {
+  /// Linked collections, folders and requests of the connected account that need attention.
+  List<AttentionItem> attention() {
     final acc = svc.account.value;
     if (acc == null) return const [];
+    bool test(CloudLink l) => l.state != CloudState.synced || l.hasLocalChanges;
     return [
-      for (final c in ws.linkedCollections(acc.userId)) ...ws.requestsWithState(c.id, (l) => l.state != CloudState.synced || l.hasLocalChanges),
+      for (final c in ws.linkedCollections(acc.userId)) ...[
+        if (test(c.cloud!)) AttentionItem(LinkedKind.collection, c.id, c.name, 'Collection settings', c.cloud!, c.id),
+        for (final f in ws.foldersWithState(c.id, test)) AttentionItem(LinkedKind.folder, f.id, f.name, 'Folder · ${ws.breadcrumbOf(c.id, f.parentId)}', f.cloud!, c.id),
+        for (final r in ws.requestsWithState(c.id, test)) AttentionItem(LinkedKind.request, r.id, r.name, ws.breadcrumb(r), r.cloud!, c.id),
+      ],
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  }
+
+  bool _syncing() {
+    if (svc.phase.value != PostmanPhase.syncing) return false;
+    DfFeedback.toast('Wait until the sync has finished', error: true);
+    return true;
+  }
+
+  /// Shows what changed on this phone and, once confirmed, restores the last synced version of this item.
+  Future<void> rollBack(BuildContext context, AttentionItem i) async {
+    if (_syncing()) return;
+    try {
+      final p = await ws.rollbackPreview(i.kind, i.id);
+      if (p == null || !context.mounted) return;
+      if (!await showRollbackSheet(context, p) || _syncing()) return;
+      DfFeedback.toast(rollbackMessage(await ws.rollback(i.kind, i.id)));
+    } catch (e) {
+      Logger.logs('Rollback failed: ${e.runtimeType}');
+      DfFeedback.toast('The changes could not be rolled back', error: true);
+    }
+  }
+
+  /// Rolls back every item that only has local changes. Conflicts and items deleted in Postman need their own
+  /// decision and are left alone.
+  Future<void> rollBackAll(BuildContext context, List<AttentionItem> items) async {
+    if (_syncing()) return;
+    final ok = await confirmList(
+      'Roll back ${items.length} items?',
+      'Their changes on this phone are discarded and the last synced versions restored. This cannot be undone. Postman is not changed.',
+      [for (final i in items) i.name],
+      confirm: 'Roll back all',
+      destructive: true,
+    );
+    if (!ok || _syncing()) return;
+    var restored = 0, pending = 0, failed = 0;
+    for (final i in items) {
+      try {
+        switch (await ws.rollback(i.kind, i.id)) {
+          case RollbackResult.restored:
+            restored++;
+          case RollbackResult.needsSync:
+            pending++;
+          case RollbackResult.notLinked:
+            break;
+        }
+      } catch (e) {
+        failed++;
+        Logger.logs('Rollback failed: ${e.runtimeType}');
+      }
+    }
+    DfFeedback.toast(['$restored restored', if (pending > 0) '$pending restored by the next sync', if (failed > 0) '$failed failed'].join(' · '), error: failed > 0);
   }
 
   /// Linked environments/globals and collections with variables that need a value on this phone.
@@ -353,6 +409,20 @@ class PostmanController extends GetxController {
     }
     return out;
   }
+}
+
+/// One linked record in "Needs attention".
+class AttentionItem {
+  const AttentionItem(this.kind, this.id, this.name, this.where, this.link, this.collectionId);
+  final LinkedKind kind;
+  final String id;
+  final String name;
+  final String where;
+  final CloudLink link;
+  final String collectionId;
+
+  bool get canRollBack => link.hasLocalChanges || link.state == CloudState.conflict;
+  bool get onlyLocalChanges => link.hasLocalChanges && link.state == CloudState.synced;
 }
 
 class PostmanBinding extends Bindings {
@@ -391,11 +461,12 @@ class PostmanView extends GetView<PostmanController> {
             children: [
               Text('Not connected', style: context.tt.titleMedium),
               const SizedBox(height: 6),
-              Text('API Lab works fully without a Postman account. Connect to bring in and refresh your Postman data, or import exported files.', style: context.tt.bodyMedium),
-              const SizedBox(height: 12),
-              FilledButton.icon(key: const ValueKey('api-postman-connect'), onPressed: () => c.connect(context), icon: const Icon(Icons.cloud_sync_rounded), label: const Text('Connect to Postman')),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(onPressed: () => Get.toNamed<void>(PageNames.apiImport), icon: const Icon(Icons.upload_file_rounded), label: const Text('Import from file')),
+              Text('Bring in your collections, environments and globals. API Lab also works without an account.', style: context.tt.bodySmall),
+              const SizedBox(height: 4),
+              Wrap(spacing: 8, children: [
+                FilledButton.icon(key: const ValueKey('api-postman-connect'), onPressed: () => c.connect(context), icon: const Icon(Icons.cloud_sync_rounded), label: const Text('Connect to Postman')),
+                OutlinedButton.icon(onPressed: () => Get.toNamed<void>(PageNames.apiImport), icon: const Icon(Icons.upload_file_rounded), label: const Text('Import from file')),
+              ]),
             ],
           ),
         ),
@@ -409,6 +480,7 @@ class PostmanView extends GetView<PostmanController> {
     final syncing = svc.phase.value == PostmanPhase.syncing;
     final s = svc.summary.value;
     final attention = c.attention();
+    final localOnly = attention.where((i) => i.onlyLocalChanges).toList();
     final missing = c.missingValues();
     final rl = svc.rateLimit;
     return Column(
@@ -424,20 +496,11 @@ class PostmanView extends GetView<PostmanController> {
               ]),
               if (acc.email.isNotEmpty) Text(acc.email, style: context.tt.bodySmall),
               Text('${connectionMethodLabel(acc.method)} · ${acc.region.label} region${acc.teamName.isEmpty ? '' : ' · ${acc.teamName}'}', style: context.tt.bodySmall),
-              const SizedBox(height: 12),
-              Text('Workspaces', style: context.tt.titleSmall),
-              if (acc.selectedWorkspaces.isEmpty) Text('None selected', style: context.tt.bodySmall),
-              for (final id in acc.selectedWorkspaces) Text('• ${acc.workspaceName(id)}', style: context.tt.bodyMedium),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(key: const ValueKey('api-postman-workspaces'), onPressed: syncing ? null : () => c.chooseWorkspaces(context), child: const Text('Change workspaces')),
-              ),
               const SizedBox(height: 4),
-              const Align(alignment: Alignment.centerLeft, child: EnvChip()),
-              const SizedBox(height: 12),
+              Text(acc.selectedWorkspaces.isEmpty ? 'No workspace selected' : 'Workspaces: ${acc.selectedWorkspaces.map(acc.workspaceName).join(', ')}', style: context.tt.bodyMedium),
               Text('Last successful sync: ${acc.lastSyncAt == null ? 'never' : Format.relative(DateTime.parse(acc.lastSyncAt!))}', key: const ValueKey('api-postman-last-sync'), style: context.tt.bodySmall),
-              const SizedBox(height: 8),
-              Wrap(spacing: 12, runSpacing: 8, children: [
+              const SizedBox(height: 4),
+              Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 if (syncing)
                   OutlinedButton.icon(key: const ValueKey('api-postman-cancel'), onPressed: c.cancelSync, icon: const Icon(Icons.stop_rounded), label: const Text('Cancel sync'))
                 else
@@ -445,6 +508,8 @@ class PostmanView extends GetView<PostmanController> {
                   FilledButton.icon(key: const ValueKey('api-postman-choose'), onPressed: () => c.chooseWorkspaces(context), icon: const Icon(Icons.workspaces_rounded), label: const Text('Choose workspaces'))
                 else
                   FilledButton.icon(key: const ValueKey('api-postman-sync'), onPressed: c.syncNow, icon: const Icon(Icons.sync_rounded), label: const Text('Sync now')),
+                TextButton(key: const ValueKey('api-postman-workspaces'), onPressed: syncing ? null : () => c.chooseWorkspaces(context), child: const Text('Change workspaces')),
+                const EnvChip(),
                 if (svc.needsReconnect.value) OutlinedButton(onPressed: () => c.connect(context), child: const Text('Reconnect')),
               ]),
               if (syncing) ...[
@@ -460,15 +525,24 @@ class PostmanView extends GetView<PostmanController> {
         if (svc.capsNote.value != null) Padding(padding: const EdgeInsets.only(top: 12), child: DfBanner(svc.capsNote.value!, tone: DfTone.warning, title: 'Limited connection')),
         if (s != null && !syncing) ..._summary(context, s),
         if (attention.isNotEmpty) ...[
-          const DfSectionHeader('Needs attention'),
+          DfSectionHeader(
+            'Needs attention (${attention.length})',
+            action: localOnly.length > 1 ? 'Roll back all' : null,
+            onAction: syncing ? null : () => c.rollBackAll(context, localOnly),
+          ),
           DfListGroup(children: [
-            for (final r in attention.take(30))
+            for (final i in attention.take(100))
               ListTile(
-                key: ValueKey('api-attn-${r.id}'),
-                title: Text(r.name),
-                subtitle: Text(c.ws.breadcrumb(r), maxLines: 2, overflow: TextOverflow.ellipsis),
-                trailing: CloudStateChip(r.cloud),
-                onTap: () => Get.toNamed<void>(PageNames.apiRequest, arguments: {'requestId': r.id}),
+                key: ValueKey('api-attn-${i.id}'),
+                contentPadding: const EdgeInsets.only(left: 12, right: 4),
+                title: Wrap(spacing: 8, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [Text(i.name), CloudStateChip(i.link)]),
+                subtitle: Text(i.where, maxLines: 1, overflow: TextOverflow.ellipsis),
+                trailing: i.canRollBack
+                    ? IconButton(key: ValueKey('api-rollback-${i.id}'), tooltip: 'Review and roll back local changes', icon: const Icon(Icons.undo_rounded), onPressed: syncing ? null : () => c.rollBack(context, i))
+                    : null,
+                onTap: () => i.kind == LinkedKind.request
+                    ? Get.toNamed<void>(PageNames.apiRequest, arguments: {'requestId': i.id})
+                    : Get.toNamed<void>(PageNames.apiCollection, arguments: {'collectionId': i.collectionId, 'folderId': i.kind == LinkedKind.folder ? i.id : null}),
               ),
           ]),
         ],
@@ -478,7 +552,7 @@ class PostmanView extends GetView<PostmanController> {
             for (final (id, name, n, isCollection) in missing)
               ListTile(
                 title: Text(name),
-                subtitle: Text('$n variable${n == 1 ? '' : 's'} need a local value (vault, desktop-only or empty in Postman)'),
+                subtitle: Text('$n variable${n == 1 ? ' needs' : 's need'} a local value'),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => isCollection ? Get.toNamed<void>(PageNames.apiCollection, arguments: {'collectionId': id}) : Get.toNamed<void>(PageNames.apiEnvironments, arguments: {'select': id}),
               ),
@@ -486,16 +560,17 @@ class PostmanView extends GetView<PostmanController> {
         ],
         if (rl?.remainingMonth != null)
           Padding(padding: const EdgeInsets.only(top: 12), child: Text('Postman API calls left this month: ${rl!.remainingMonth}${rl.limitMonth == null ? '' : ' of ${rl.limitMonth}'}', style: context.tt.bodySmall)),
-        const SizedBox(height: 20),
-        OutlinedButton.icon(
-          key: const ValueKey('api-postman-disconnect'),
-          style: OutlinedButton.styleFrom(foregroundColor: context.df.error),
-          onPressed: () => c.disconnect(context),
-          icon: const Icon(Icons.link_off_rounded),
-          label: const Text('Disconnect'),
-        ),
         const SizedBox(height: 8),
-        Text('Sync only reads from Postman. Saving to Postman happens one request at a time from the editor, after you confirm it.', style: context.tt.bodySmall),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            key: const ValueKey('api-postman-disconnect'),
+            style: OutlinedButton.styleFrom(foregroundColor: context.df.error),
+            onPressed: () => c.disconnect(context),
+            icon: const Icon(Icons.link_off_rounded, size: 18),
+            label: const Text('Disconnect'),
+          ),
+        ),
       ],
     );
   }

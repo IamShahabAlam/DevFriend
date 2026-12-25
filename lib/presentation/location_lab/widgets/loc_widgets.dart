@@ -8,6 +8,7 @@ import '../../../app/config/app_theme.dart';
 import '../../../app/config/tokens.dart';
 import '../../../app/utils/custom_widgets/df_components.dart';
 import '../../../app/utils/custom_widgets/df_io.dart';
+import '../../../app/utils/custom_widgets/df_prompt.dart';
 import '../../../domain/location_lab/geo.dart';
 import '../../../domain/location_lab/route_math.dart';
 import '../../../data/services/location_lab/location_session.dart';
@@ -187,22 +188,8 @@ class CoordinateLine extends StatelessWidget {
 }
 
 /// Text input dialog (name a place/route).
-Future<String?> askText(BuildContext context, {required String title, String initial = '', String label = 'Name', String confirm = 'Save'}) async {
-  final c = TextEditingController(text: initial);
-  final r = await showDialog<String>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: TextField(controller: c, autofocus: true, maxLength: 80, decoration: InputDecoration(labelText: label), onSubmitted: (v) => Navigator.pop(ctx, v)),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: Text(confirm)),
-      ],
-    ),
-  );
-
-  return r;
-}
+Future<String?> askText(BuildContext context, {required String title, String initial = '', String label = 'Name', String confirm = 'Save'}) =>
+    dfPrompt(context, title: title, initial: initial, label: label, confirm: confirm, maxLength: 80);
 
 /// Signal-loss simulation: choose how long DevFriend pauses its own mock updates.
 Future<int?> pickFeedPause(BuildContext context) => showModalBottomSheet<int>(

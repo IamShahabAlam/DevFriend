@@ -254,7 +254,7 @@ class ProfilesView extends GetView<ProfilesController> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (svc.loadError.value != null) DfBanner(svc.loadError.value!, tone: DfTone.warning),
-            Text('Profiles never auto-start a simulation. Loading one edits the Network Lab draft; Start applies it.', style: context.tt.bodySmall),
+            Text('Loading a profile does not start a simulation.', style: context.tt.bodySmall),
             const DfSectionHeader('Built-in presets'),
             DfListGroup(children: [
               for (final p in NetPreset.values.where((p) => p != NetPreset.custom))

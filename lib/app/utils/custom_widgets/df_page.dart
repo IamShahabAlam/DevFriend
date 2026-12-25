@@ -5,7 +5,7 @@ import '../../config/tool_registry.dart';
 import '../../service/service_handler/tool_usage_store.dart';
 import '../../config/tokens.dart';
 
-/// Standard pushed page: back button, title, "Module · Platform" subtitle, optional favorite star,
+/// Standard pushed page: back button, title, module subtitle, optional favorite star,
 /// scrollable body and an optional persistent bottom primary action (never hidden by the keyboard
 /// or scrolling: spec §3.4).
 class DfPage extends StatelessWidget {
@@ -18,7 +18,7 @@ class DfPage extends StatelessWidget {
     required this.body,
     this.bottom,
     this.scrollable = true,
-    this.padding = const EdgeInsets.fromLTRB(16, 8, 16, 24),
+    this.padding = const EdgeInsets.fromLTRB(16, 4, 16, 16),
     this.floatingActionButton,
   });
 
@@ -39,21 +39,22 @@ class DfPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tool = toolId == null ? null : ToolRegistry.byId(toolId!);
-    final sub = subtitle ?? (tool == null ? null : '${ToolRegistry.module(tool.module).title} · ${GetPlatform.isIOS ? 'iOS' : 'Android'}');
+    final module = tool == null ? null : ToolRegistry.module(tool.module).title;
+    final sub = subtitle ?? (module == null || module == title ? null : module);
     final content = Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: DfTokens.maxContentWidth), child: body),
     );
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: sub == null ? kToolbarHeight : 64,
+        toolbarHeight: kToolbarHeight,
         leading: Navigator.of(context).canPop() ? IconButton(tooltip: 'Back', icon: const Icon(Icons.arrow_back_rounded), onPressed: () => Navigator.of(context).maybePop()) : null,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-            if (sub != null) Text(sub, style: context.tt.bodySmall?.copyWith(color: context.df.textMuted)),
+            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.tt.titleMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.2)),
+            if (sub != null) Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.tt.bodySmall?.copyWith(color: context.df.textMuted)),
           ],
         ),
         actions: [
@@ -85,7 +86,7 @@ class FavoriteButton extends StatelessWidget {
       return IconButton(
         tooltip: fav ? 'Remove from favorites' : 'Add to favorites',
         onPressed: () => store.toggleFavorite(toolId),
-        icon: Icon(fav ? Icons.star_rounded : Icons.star_outline_rounded, color: fav ? const Color(0xFFF5A524) : null),
+        icon: Icon(fav ? Icons.star_rounded : Icons.star_outline_rounded, color: fav ? context.df.warning : null),
       );
     });
   }
@@ -100,8 +101,15 @@ class DfPrimaryBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(color: context.df.surface, border: Border(top: BorderSide(color: context.df.border))),
-      padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + MediaQuery.viewPaddingOf(context).bottom),
-      child: Row(children: [for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(width: 12), Expanded(child: children[i])]]),
+      padding: EdgeInsets.fromLTRB(16, 6, 16, 6 + MediaQuery.viewPaddingOf(context).bottom),
+      // Same width as the page content, so the actions stay close to it on tablets and in landscape.
+      child: Align(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: DfTokens.maxContentWidth),
+          child: Row(children: [for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(width: 12), Expanded(child: children[i])]]),
+        ),
+      ),
     );
   }
 }

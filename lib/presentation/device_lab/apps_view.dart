@@ -142,10 +142,10 @@ class AppsView extends GetView<AppsController> {
             label: const Text('Open DevFriend app settings'),
           ),
           const SizedBox(height: 4),
-          Text('Permissions are requested only when a tool needs them. DevFriend cannot grant or revoke permissions for any app.', style: context.tt.bodySmall),
+          Text('Permissions are requested only when a tool needs them.', style: context.tt.bodySmall),
           DfSectionHeader(GetPlatform.isIOS ? 'This app' : 'Visible apps'),
           if (!GetPlatform.isIOS)
-            const DfBanner('Android shows DevFriend only apps with a launcher icon. DevFriend does not request access to all installed packages.'),
+            const DfBanner('Only apps with a launcher icon are listed.'),
           if (GetPlatform.isIOS) const DfBanner('iOS does not let apps list other installed apps. Only DevFriend is shown.'),
           const SizedBox(height: 12),
           TextField(
@@ -225,7 +225,7 @@ class AppsView extends GetView<AppsController> {
             DfKeyValue('Last updated', date(a.lastUpdateMs), copyable: false),
             DfKeyValue('System app', a.isSystem ? 'Yes' : 'No', copyable: false),
             const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 8, children: [
+            Wrap(spacing: 8, runSpacing: 0, children: [
               FilledButton.tonalIcon(
                 onPressed: () => controller.openAppInfo(c, packageName: a.packageName),
                 icon: const Icon(Icons.open_in_new_rounded),

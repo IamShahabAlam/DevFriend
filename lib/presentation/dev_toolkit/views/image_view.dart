@@ -210,7 +210,6 @@ class ImageToolView extends GetView<ImageToolController> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const KitIntro(icon: Icons.image_rounded, text: 'Resize, compress and convert an image. The original is never changed: you export a new copy.'),
           DfCard(
             child: Obx(() {
               final i = c.info.value;
@@ -234,7 +233,7 @@ class ImageToolView extends GetView<ImageToolController> {
                   ],
                   const Divider(),
                   KitSwitch(title: 'Keep aspect ratio', value: c.keepAspect.value, onChanged: c.setKeepAspect),
-                  Wrap(spacing: 12, runSpacing: 8, children: [
+                  Wrap(spacing: 12, runSpacing: 0, children: [
                     SizedBox(width: 140, child: TextField(controller: c.width, keyboardType: TextInputType.number, onChanged: c.onWidthChanged, decoration: const InputDecoration(labelText: 'Width (px)'))),
                     SizedBox(width: 140, child: TextField(controller: c.height, enabled: !c.keepAspect.value, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: c.keepAspect.value ? 'Height (auto)' : 'Height (px)'))),
                     if (i != null) TextButton(onPressed: c.halfSize, child: const Text('50%')),

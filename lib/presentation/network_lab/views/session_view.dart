@@ -143,19 +143,17 @@ class SessionView extends GetView<SessionScreenController> {
                       const SizedBox(height: 4),
                       Text('Draft: ${controller.svc.draft.value.label} · ${controller.svc.draft.value.advancedSummary(controller.svc.baseline.value)}', style: context.tt.bodySmall),
                       const SizedBox(height: 8),
-                      Wrap(spacing: 8, runSpacing: 8, children: [
+                      Wrap(spacing: 8, runSpacing: 0, children: [
                         OutlinedButton.icon(onPressed: () => Get.toNamed(PageNames.netAdvanced), icon: const Icon(Icons.tune_rounded), label: const Text('Edit draft')),
                         FilledButton.tonal(onPressed: controller.busy.value ? null : controller.applyDraft, child: const Text('Apply changes')),
                       ]),
-                      const SizedBox(height: 6),
-                      Text('If the engine cannot update atomically it restarts the VPN interface; status above reflects what it reports.', style: context.tt.bodySmall),
                     ],
                   ),
                 ),
               ],
               const SizedBox(height: 12),
               const DfBanner(
-                'Wi-Fi or mobile data stays connected. Only the scoped apps\' traffic goes through the local VPN; DevFriend is excluded. Leaving this screen does not stop the session.',
+                'The session keeps running when you leave this screen.',
                 tone: DfTone.info,
               ),
             ],

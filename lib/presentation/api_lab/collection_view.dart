@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../routes/app_pages.dart';
+import '../../app/utils/custom_functions/format.dart';
 import '../../app/utils/custom_functions/logger.dart';
 import '../../app/config/tokens.dart';
 import '../../app/utils/custom_widgets/df_components.dart';
@@ -25,6 +26,9 @@ class CollectionController extends GetxController {
   late final String collectionId;
   final folderId = RxnString();
   final expanded = <String>{}.obs;
+
+  /// Whether the inline collection tools (scripts, variables, auth, export) are shown.
+  final toolsOpen = false.obs;
 
   @override
   void onInit() {
@@ -152,7 +156,7 @@ class CollectionController extends GetxController {
       case 'run':
         Get.toNamed<void>(PageNames.apiRunner, arguments: {'collectionId': col.id});
       case 'delete':
-        final ok = await DfFeedback.confirm('Delete collection?', '"${col.name}" with ${ws.requestCount(col.id)} requests will be deleted, including stored secrets. Environments are not affected.', confirm: 'Delete', destructive: true);
+        final ok = await DfFeedback.confirm('Delete collection?', '"${col.name}" with ${Format.count(ws.requestCount(col.id), 'request')} will be deleted, including stored secrets. Environments are not affected.', confirm: 'Delete', destructive: true);
         if (!ok) return;
         await _guard(() async {
           await ws.deleteCollection(col.id);
@@ -228,8 +232,8 @@ Future<void> _linkedVariablesSheet(BuildContext context, String collectionId) as
             children: [
               Text('Collection variables', style: c.tt.titleMedium),
               const SizedBox(height: 8),
-              const DfBanner('Shared values come from Postman. A local value overrides one on this phone only; nothing is uploaded.', tone: DfTone.info),
-              const SizedBox(height: 12),
+              Text('Shared values come from Postman. Local values stay on this phone.', style: c.tt.bodySmall),
+              const SizedBox(height: 8),
               if (col != null)
                 LinkedVariablesList(
                   variables: col.variables,
@@ -356,6 +360,7 @@ class CollectionView extends GetView<CollectionController> {
           title: col?.name ?? 'Collection',
           toolId: 'api.home',
           actions: [
+            IconButton(tooltip: 'Search requests', icon: const Icon(Icons.search_rounded), onPressed: () => Get.toNamed<void>(PageNames.apiSearch)),
             if (col != null)
               PopupMenuButton<String>(
                 tooltip: 'Collection actions',
@@ -405,17 +410,29 @@ class CollectionView extends GetView<CollectionController> {
             ],
           ),
         ),
-        const Align(alignment: Alignment.centerLeft, child: EnvChip()),
-        const SizedBox(height: 8),
         Wrap(
-          spacing: 12,
-          runSpacing: 8,
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            OutlinedButton.icon(key: const ValueKey('api-new-folder'), onPressed: () => c.newFolder(context), icon: const Icon(Icons.create_new_folder_outlined), label: const Text('New folder')),
-            FilledButton.icon(key: const ValueKey('api-new-in-folder'), onPressed: c.newRequest, icon: const Icon(Icons.add_rounded), label: const Text('New request')),
+            FilledButton.icon(key: const ValueKey('api-new-in-folder'), onPressed: c.newRequest, icon: const Icon(Icons.add_rounded, size: 18), label: const Text('New request')),
+            OutlinedButton.icon(key: const ValueKey('api-new-folder'), onPressed: () => c.newFolder(context), icon: const Icon(Icons.create_new_folder_outlined, size: 18), label: const Text('New folder')),
+            OutlinedButton.icon(
+              key: const ValueKey('api-run-collection'),
+              onPressed: () => Get.toNamed<void>(PageNames.apiRunner, arguments: {'collectionId': col.id, 'folderId': fid}),
+              icon: const Icon(Icons.playlist_play_rounded, size: 18),
+              label: Text(fid == null ? 'Run' : 'Run folder'),
+            ),
+            const EnvChip(),
+            TextButton.icon(
+              key: const ValueKey('api-collection-tools'),
+              onPressed: c.toolsOpen.toggle,
+              icon: Icon(c.toolsOpen.value ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 18),
+              label: const Text('Variables, auth, scripts'),
+            ),
           ],
         ),
-        DfSectionHeader(chain.isEmpty ? '${ws.requestCount(col.id)} requests · ${ws.folderCount(col.id)} folders' : chain.last.name),
+        if (c.toolsOpen.value) ..._tools(context, col, scripts),
+        DfSectionHeader(chain.isEmpty ? '${Format.count(ws.requestCount(col.id), 'request')} · ${Format.count(ws.folderCount(col.id), 'folder')}' : chain.last.name),
         if (kids.isEmpty)
           DfCard(child: DfEmptyState(icon: Icons.folder_open_rounded, title: 'Empty', message: 'Add a request or a sub-folder.', action: 'New request', onAction: c.newRequest))
         else
@@ -424,16 +441,13 @@ class CollectionView extends GetView<CollectionController> {
           const SizedBox(height: 12),
           OutlinedButton.icon(onPressed: c.goUp, icon: const Icon(Icons.arrow_upward_rounded), label: const Text('Parent folder')),
         ],
-        const SizedBox(height: 16),
+      ],
+    );
+  }
+
+  List<Widget> _tools(BuildContext context, ApiCollection col, int scripts) => [
         DfListGroup(children: [
-          DfTile(
-            title: 'Scripts',
-            subtitle: scripts == 0 ? 'No scripts' : '$scripts script${scripts == 1 ? '' : 's'} · ${col.scriptsEnabled ? 'enabled' : 'disabled until you enable them'}',
-            icon: Icons.code_rounded,
-            module: 'API',
-            onTap: () => showScriptReview(context, col.id),
-          ),
-          DfTile(title: 'Collection variables', subtitle: '${col.variables.length} variables', icon: Icons.data_array_rounded, module: 'API', onTap: () => editCollectionVariables(context, col.id)),
+          DfTile(title: 'Collection variables', subtitle: Format.count(col.variables.length, 'variable'), icon: Icons.data_array_rounded, module: 'API', onTap: () => editCollectionVariables(context, col.id)),
           DfTile(
             title: 'Collection auth',
             subtitle: col.auth == null ? 'No auth' : AuthTypes.label(col.auth!.type),
@@ -442,21 +456,15 @@ class CollectionView extends GetView<CollectionController> {
             onTap: () => editCollectionAuth(context, col.id),
           ),
           DfTile(
-            title: fid == null ? 'Run collection' : 'Run this folder',
-            subtitle: 'Sequential run with confirmation',
-            icon: Icons.playlist_play_rounded,
+            title: 'Scripts',
+            subtitle: scripts == 0 ? 'No scripts' : '$scripts script${scripts == 1 ? '' : 's'} · ${col.scriptsEnabled ? 'enabled' : 'disabled until you enable them'}',
+            icon: Icons.code_rounded,
             module: 'API',
-            onTap: () => Get.toNamed<void>(PageNames.apiRunner, arguments: {'collectionId': col.id, 'folderId': fid}),
+            onTap: () => showScriptReview(context, col.id),
           ),
           DfTile(title: 'Export Postman v2.1', subtitle: 'Secrets omitted by default', icon: Icons.ios_share_rounded, module: 'API', onTap: () => exportCollection(context, col.id)),
         ]),
-        if (col.sourceFormat != 'native') ...[
-          const SizedBox(height: 12),
-          Text('Imported from ${col.sourceFormat}. Imported specifications are local snapshots and are not synced.', style: context.tt.bodySmall),
-        ],
-      ],
-    );
-  }
+      ];
 
   List<Widget> _rows(BuildContext context, String colId, String? parent, int depth) {
     final c = controller;
@@ -480,7 +488,7 @@ class CollectionView extends GetView<CollectionController> {
               onPressed: () => c.toggle(f.id),
             ),
             title: Row(children: [const Icon(Icons.folder_rounded, size: 20), const SizedBox(width: 8), Flexible(child: Text(f.name, style: context.tt.titleSmall))]),
-            subtitle: Text('${ws.requestCount(colId, folderId: f.id)} requests${f.auth != null ? ' · own auth' : ''}', style: context.tt.bodySmall),
+            subtitle: Text('${Format.count(ws.requestCount(colId, folderId: f.id), 'request')}${f.auth != null ? ' · own auth' : ''}', style: context.tt.bodySmall),
             onTap: () => c.openFolder(f.id),
             trailing: PopupMenuButton<String>(
               tooltip: 'Folder actions',
@@ -506,7 +514,7 @@ class CollectionView extends GetView<CollectionController> {
           child: RequestTile(
             r,
             key: ValueKey('api-req-${r.id}'),
-            breadcrumb: ws.breadcrumbOf(colId, r.folderId),
+            breadcrumb: '',
             onTap: () => Get.toNamed<void>(PageNames.apiRequest, arguments: {'requestId': r.id}),
             trailing: PopupMenuButton<String>(
               tooltip: 'Request actions',

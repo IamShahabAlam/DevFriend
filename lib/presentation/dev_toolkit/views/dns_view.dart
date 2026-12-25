@@ -165,7 +165,6 @@ class DnsView extends GetView<DnsController> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const KitIntro(icon: Icons.dns_rounded, text: 'Resolve a domain name and see the records a resolver returns.'),
           Obx(() => KitNetworkNotice(
                 message: c.useSystem.value
                     ? 'The lookup goes through this device\'s normal DNS settings (your network or Private DNS provider).'
@@ -187,7 +186,7 @@ class DnsView extends GetView<DnsController> {
                       KitField(label: 'Resolver IP address', child: TextField(controller: c.resolverIp, keyboardType: TextInputType.number, decoration: const InputDecoration(hintText: 'e.g. 192.168.1.1'))),
                       Text('External public resolvers:', style: context.tt.bodySmall),
                       const SizedBox(height: 6),
-                      Wrap(spacing: 8, runSpacing: 8, children: [
+                      Wrap(spacing: 8, runSpacing: 0, children: [
                         for (final (ip, who) in DnsController.presets) ActionChip(label: Text('$ip · $who'), onPressed: () => c.usePreset(ip)),
                       ]),
                       const SizedBox(height: 8),

@@ -168,7 +168,6 @@ class OcrView extends GetView<OcrController> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const KitIntro(icon: Icons.document_scanner_rounded, text: 'Recognize printed text in a photo, on this device. Nothing is uploaded.'),
           if (!OcrController.platformSupported)
             const Padding(padding: EdgeInsets.only(bottom: 12), child: DfBanner('On-device text recognition needs Android or iOS.', tone: DfTone.neutral, title: 'Not supported')),
           DfCard(
@@ -188,7 +187,7 @@ class OcrView extends GetView<OcrController> {
                       ),
                     ),
                   const SizedBox(height: 8),
-                  Wrap(spacing: 8, runSpacing: 8, children: [
+                  Wrap(spacing: 8, runSpacing: 0, children: [
                     FilledButton.tonalIcon(onPressed: c.pickImage, icon: const Icon(Icons.image_rounded), label: const Text('Choose image')),
                     OutlinedButton.icon(onPressed: () => _capture(context), icon: const Icon(Icons.photo_camera_rounded), label: const Text('Take photo')),
                   ]),

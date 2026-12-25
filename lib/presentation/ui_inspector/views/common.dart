@@ -254,34 +254,53 @@ class CopyChip extends StatelessWidget {
 /// Asks for a name/palette and saves [c] to the palette (`ui_saved_assets`).
 Future<void> saveColorToPalette(BuildContext context, Rgb c) async {
   final store = UiInspectorStore.to;
-  final name = TextEditingController(text: c.hex);
-  final pal = TextEditingController(text: store.paletteNames.isEmpty ? UiInspectorStore.defaultPalette : store.paletteNames.first);
-  final ok = await showDialog<bool>(
+  final answer = await showDialog<(String, String)>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => DfLocal<_PaletteDialogController>(create: () => _PaletteDialogController(c.hex, store.paletteNames.isEmpty ? UiInspectorStore.defaultPalette : store.paletteNames.first), builder: (f) => AlertDialog(
       title: const Text('Save to palette'),
       content: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: name, decoration: const InputDecoration(labelText: 'Colour name'), autofocus: true),
+          TextField(controller: f.name, decoration: const InputDecoration(labelText: 'Colour name'), autofocus: true),
           const SizedBox(height: 12),
-          TextField(controller: pal, decoration: const InputDecoration(labelText: 'Palette')),
+          TextField(controller: f.palette, decoration: const InputDecoration(labelText: 'Palette')),
         ]),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, (f.name.text, f.palette.text)), child: const Text('Save')),
       ],
-    ),
+    )),
   );
-  final n = name.text, p = pal.text;
-  name.dispose();
-  pal.dispose();
-  if (ok != true) return;
+  if (answer == null) return;
+  final (n, p) = answer;
   try {
     final s = await store.saveToPalette(c.hex, name: n, palette: p);
     DfFeedback.toast('Saved "${s.name}" to ${s.palette}');
   } catch (e) {
     Logger.logs('saveColorToPalette: $e');
     DfFeedback.toast('Could not save the colour', error: true);
+  }
+}
+
+/// Local state of the "Save to palette" dialog. Owns the text controllers until the dialog has closed.
+class _PaletteDialogController extends GetxController {
+  _PaletteDialogController(this._name, this._palette);
+  final String _name;
+  final String _palette;
+  late final TextEditingController name;
+  late final TextEditingController palette;
+
+  @override
+  void onInit() {
+    super.onInit();
+    name = TextEditingController(text: _name);
+    palette = TextEditingController(text: _palette);
+  }
+
+  @override
+  void onClose() {
+    name.dispose();
+    palette.dispose();
+    super.onClose();
   }
 }

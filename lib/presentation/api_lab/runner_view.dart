@@ -381,8 +381,6 @@ class RunnerView extends GetView<RunnerController> {
           DfListGroup(children: [
             for (var i = 0; i < c.order.length; i++) _requestRow(context, i, c.order[i]),
           ]),
-        const SizedBox(height: 8),
-        Text('Default order: sub-folder requests first, then requests directly in the folder, keeping their order. Use the arrows to reorder.', style: context.tt.bodySmall),
         const DfSectionHeader('Run settings'),
         DfCard(
           child: Column(
@@ -393,7 +391,6 @@ class RunnerView extends GetView<RunnerController> {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Stop on first error'),
-                subtitle: const Text('Otherwise the run continues and reports each failure'),
                 value: c.stopOnError.value,
                 onChanged: (v) => c.stopOnError.value = v,
               ),
@@ -402,7 +399,7 @@ class RunnerView extends GetView<RunnerController> {
               const SizedBox(height: 4),
               Text(
                 c.data.value == null
-                    ? 'CSV with a header row, or a JSON array of objects. Row values are available as {{column}} for one iteration each.'
+                    ? 'CSV with a header row or a JSON array. Use values as {{column}}.'
                     : '${c.dataName.value}: ${c.data.value!.rows.length} rows · columns ${c.data.value!.columns.join(', ')}',
                 style: context.tt.bodySmall,
               ),
@@ -439,7 +436,7 @@ class RunnerView extends GetView<RunnerController> {
                   ),
                 ),
         const SizedBox(height: 8),
-        Text('${c.runIds.length} × ${c.iterations.value.round()} = ${c.runIds.length * c.iterations.value.round()} sends. No concurrency; nothing is retried automatically.', style: context.tt.bodySmall),
+        Text('${c.runIds.length} × ${c.iterations.value.round()} = ${c.runIds.length * c.iterations.value.round()} sends', style: context.tt.bodySmall),
       ],
     );
   }

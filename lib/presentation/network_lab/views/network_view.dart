@@ -204,7 +204,7 @@ class NetworkView extends GetView<NetworkController> {
                       onTap: () => Get.toNamed(PageNames.netScope),
                     ),
                     DfTile(module: 'NET', icon: Icons.network_check_rounded, title: 'Network monitor', subtitle: 'Transport, switching & live counters', onTap: () => Get.toNamed(PageNames.netMonitor)),
-                    DfTile(module: 'NET', icon: Icons.bookmark_add_outlined, title: 'Save as profile', subtitle: 'Saving never starts a session', onTap: controller.saveAsProfile),
+                    DfTile(module: 'NET', icon: Icons.bookmark_add_outlined, title: 'Save as profile', subtitle: 'Keep these settings to reuse', onTap: controller.saveAsProfile),
                   ]),
                   const SizedBox(height: 12),
                   Align(

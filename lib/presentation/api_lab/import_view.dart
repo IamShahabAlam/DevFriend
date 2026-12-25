@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../routes/app_pages.dart';
+import '../../app/utils/custom_functions/format.dart';
 import '../../app/utils/custom_functions/logger.dart';
 import '../../app/config/tokens.dart';
 import '../../app/utils/custom_widgets/df_components.dart';
@@ -42,6 +43,12 @@ class ImportController extends GetxController {
   void onInit() {
     super.onInit();
     ws.ensureLoaded();
+  }
+
+  @override
+  void onClose() {
+    paste.dispose();
+    super.onClose();
   }
 
   Future<void> pickFiles() async {
@@ -208,7 +215,7 @@ class ImportView extends GetView<ImportController> {
           children: [
             Text('Import your API workspace', style: context.tt.titleMedium),
             const SizedBox(height: 6),
-            Text('Postman collections (v2.0/v2.1), environment and globals files, OpenAPI 3.0/3.1 or Swagger 2.0 (JSON or YAML) and ZIP archives of those files. Content is detected from the file, not its name.', style: context.tt.bodyMedium),
+            Text('Postman, OpenAPI or Swagger files (JSON, YAML or ZIP)', style: context.tt.bodySmall),
             const SizedBox(height: 12),
             FilledButton.icon(key: const ValueKey('api-import-pick'), onPressed: c.pickFiles, icon: const Icon(Icons.upload_file_rounded), label: const Text('Choose files')),
           ],
@@ -222,8 +229,6 @@ class ImportView extends GetView<ImportController> {
             DfTextArea(controller: c.paste, label: 'Or paste cURL / JSON / YAML', hint: 'curl -X GET "https://api.example.com/v1/users" -H "Accept: application/json"', minLines: 3, maxLines: 10),
             const SizedBox(height: 8),
             OutlinedButton(key: const ValueKey('api-import-review'), onPressed: c.reviewPaste, child: const Text('Review')),
-            const SizedBox(height: 6),
-            Text('cURL commands are parsed, never executed. @file references need an explicit file choice later.', style: context.tt.bodySmall),
           ],
         ),
       ),
@@ -241,7 +246,7 @@ class ImportView extends GetView<ImportController> {
       const DfAdvancedSection(
         title: 'How to export from Postman',
         children: [
-          Text('Collection: ••• next to the collection → Export → Collection v2.1.\nEnvironment: Environments → ••• → Export.\nGlobals: Environments → Globals → ••• → Export.\nData dump: Settings → Data → Export data (ZIP). No Postman account or cloud access is used by DevFriend.'),
+          Text('Collection: ••• next to the collection → Export → Collection v2.1.\nEnvironment: Environments → ••• → Export.\nGlobals: Environments → Globals → ••• → Export.\nData dump: Settings → Data → Export data (ZIP).'),
         ],
       ),
     ];
@@ -329,8 +334,8 @@ class ImportView extends GetView<ImportController> {
     final ic = s.collection;
     final ie = s.environment;
     final details = ic != null
-        ? '${ic.requests.length} requests · ${ic.folders.length} folders${ic.scriptCount > 0 ? ' · ${ic.scriptCount} scripts' : ''}${ic.unsupportedAuthCount > 0 ? ' · ${ic.unsupportedAuthCount} unsupported auth' : ''}'
-        : '${ie!.environment.variables.length} variables${ie.missingSecretCount > 0 ? ' · ${ie.missingSecretCount} missing secrets' : ''}${ie.disabledCount > 0 ? ' · ${ie.disabledCount} disabled' : ''}';
+        ? '${Format.count(ic.requests.length, 'request')} · ${Format.count(ic.folders.length, 'folder')}${ic.scriptCount > 0 ? ' · ${ic.scriptCount} scripts' : ''}${ic.unsupportedAuthCount > 0 ? ' · ${ic.unsupportedAuthCount} unsupported auth' : ''}'
+        : '${Format.count(ie!.environment.variables.length, 'variable')}${ie.missingSecretCount > 0 ? ' · ${ie.missingSecretCount} missing secrets' : ''}${ie.disabledCount > 0 ? ' · ${ie.disabledCount} disabled' : ''}';
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: DfCard(
@@ -409,7 +414,7 @@ class ImportView extends GetView<ImportController> {
         title: 'Import complete',
       ),
       const SizedBox(height: 12),
-      Wrap(spacing: 12, runSpacing: 8, children: [
+      Wrap(spacing: 12, runSpacing: 0, children: [
         FilledButton(onPressed: () => Get.previousRoute == PageNames.api ? Get.back<void>() : Get.offNamed<void>(PageNames.api), child: const Text('Open API Lab')),
         OutlinedButton(onPressed: () => Get.offNamed<void>(PageNames.apiEnvironments), child: const Text('Environments')),
         TextButton(onPressed: controller.reset, child: const Text('Import more')),

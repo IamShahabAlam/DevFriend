@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:devfriend/routes/app_pages.dart';
 import 'package:devfriend/data/repositories/api_lab/api_workspace.dart';
+import 'package:devfriend/domain/api_lab/model.dart';
 import 'package:devfriend/domain/api_lab/postman_cloud.dart';
 import 'package:devfriend/presentation/api_lab/request_editor_view.dart';
 import 'package:devfriend/data/services/api_lab/postman_service.dart';
@@ -203,6 +204,7 @@ void main() {
     expect(server.mutations, 0);
     expect(Get.find<RequestEditorController>().dirty.value, isTrue, reason: 'cancel keeps the draft');
 
+    await _tap(tester, 'api-more');
     await _tap(tester, 'api-publish');
     expect(find.byKey(const ValueKey('api-publish-confirm')), findsOneWidget);
     final ok = find.byKey(const ValueKey('api-publish-ok'));
@@ -260,4 +262,83 @@ void main() {
       expect(server.mutations, 0);
     });
   }
+
+  _pmTest('Needs attention: review and roll back one request; the other change and Postman stay', (tester, server, svc) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _connect(tester, svc);
+    final ws = ApiWorkspace.to;
+    ApiRequest local(String rid) => ws.allRequests.firstWhere((r) => r.cloud?.remoteId == rid);
+    for (final rid in ['r1', 'r3']) {
+      final h = (await ws.hydratedRequest(local(rid).id))!;
+      h.name = 'Edited $rid';
+      await ws.saveRequest(h);
+    }
+    final id = local('r3').id;
+    await _open(tester, PageNames.apiPostman);
+    expect(find.text('Needs attention (2)'), findsOneWidget);
+
+    // Cancelling the review or the confirmation changes nothing.
+    await _tap(tester, 'api-rollback-$id');
+    expect(find.byKey(const ValueKey('api-rollback')), findsOneWidget);
+    expect(find.text('Edited r3'), findsWidgets);
+    expect(find.text('Health'), findsOneWidget, reason: 'the last synced name is shown');
+    await _tap(tester, 'api-rollback-cancel');
+    expect(ws.request(id)!.name, 'Edited r3');
+
+    await _tap(tester, 'api-rollback-$id');
+    await _tap(tester, 'api-rollback-start');
+    expect(find.text('Roll back local changes?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Roll back').last);
+    await tester.pumpAndSettle();
+    expect(ws.request(id)!.name, 'Health');
+    expect(ws.request(id)!.cloud!.hasLocalChanges, isFalse);
+    expect(local('r1').name, 'Edited r1');
+    expect(find.text('Needs attention (1)'), findsOneWidget);
+    expect(server.mutations, 0);
+    expect(server.writeAttempts, 0);
+    _noException(tester);
+  });
+
+  _pmTest('Roll back all restores every local change after one confirmation', (tester, server, svc) async {
+    await _connect(tester, svc);
+    final ws = ApiWorkspace.to;
+    for (final r in ws.allRequests.toList()) {
+      final h = (await ws.hydratedRequest(r.id))!..name = 'X ${r.name}';
+      await ws.saveRequest(h);
+    }
+    await _open(tester, PageNames.apiPostman);
+    await tester.ensureVisible(find.text('Roll back all'));
+    await tester.tap(find.text('Roll back all'));
+    await tester.pumpAndSettle();
+    await _tap(tester, 'api-confirm-ok');
+    expect(ws.allRequests.where((r) => r.name.startsWith('X ')), isEmpty);
+    expect(find.textContaining('Needs attention'), findsNothing);
+    expect(server.writeAttempts, 0);
+  });
+
+  _pmTest('the editor rolls back a saved change and its open draft', (tester, server, svc) async {
+    await _connect(tester, svc);
+    final ws = ApiWorkspace.to;
+    final id = ws.allRequests.firstWhere((r) => r.cloud?.remoteId == 'r3').id;
+    final h = (await ws.hydratedRequest(id))!..name = 'Saved locally';
+    await ws.saveRequest(h);
+    await _open(tester, PageNames.apiRequest, args: {'requestId': id});
+    await tester.enterText(find.byKey(const ValueKey('api-name')), 'Draft on top');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(ws.hasDraft(id), isTrue);
+    await _tap(tester, 'api-more');
+    await _tap(tester, 'api-rollback-open');
+    await _tap(tester, 'api-rollback-start');
+    await tester.tap(find.widgetWithText(FilledButton, 'Roll back').last);
+    await tester.pumpAndSettle();
+    final c = Get.find<RequestEditorController>();
+    expect(c.draft.name, 'Health');
+    expect(c.dirty.value, isFalse);
+    expect(ws.hasDraft(id), isFalse);
+    expect(find.text('Synced'), findsOneWidget);
+    expect(server.writeAttempts, 0);
+  });
 }

@@ -130,7 +130,6 @@ class UnitsView extends GetView<UnitsController> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const KitIntro(icon: Icons.swap_horiz_rounded, text: 'Exact conversions with international definitions. Decimal (kB, MB) and binary (KiB, MiB) storage units are labelled separately.'),
           DfCard(
             child: Obx(() {
               final cat = c.category.value;

@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 
 import '../../routes/app_pages.dart';
 import '../../app/utils/custom_functions/logger.dart';
+import '../../app/config/app_theme.dart';
 import '../../app/config/tokens.dart';
 import '../../app/utils/custom_functions/format.dart';
 import '../../app/utils/custom_widgets/df_components.dart';
@@ -10,10 +11,12 @@ import '../../app/utils/custom_widgets/df_io.dart';
 import '../../app/utils/custom_widgets/df_page.dart';
 import '../../data/repositories/api_lab/api_workspace.dart';
 import '../../domain/api_lab/model.dart';
+import '../../domain/api_lab/request_builder.dart' show splitDisplayUrl;
 import 'postman_view.dart';
 import '../../data/services/api_lab/postman_service.dart';
 import 'widgets/api_widgets.dart';
 import 'widgets/postman_widgets.dart';
+import 'widgets/variable_fields.dart';
 
 /// API-S01 Collections home.
 class ApiHomeController extends GetxController {
@@ -86,8 +89,7 @@ class ApiHomeView extends GetView<ApiHomeController> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Wrap(
-              spacing: 12,
-              runSpacing: 8,
+              spacing: 8,
               children: [
                 OutlinedButton.icon(
                   key: const ValueKey('api-home-import'),
@@ -109,7 +111,7 @@ class ApiHomeView extends GetView<ApiHomeController> {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 4),
             Semantics(
               button: true,
               label: 'Search requests',
@@ -118,8 +120,8 @@ class ApiHomeView extends GetView<ApiHomeController> {
                 borderRadius: BorderRadius.circular(DfTokens.rMedium),
                 onTap: () => Get.toNamed<void>(PageNames.apiSearch),
                 child: Container(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  constraints: const BoxConstraints(minHeight: 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(color: context.df.surface, border: Border.all(color: context.df.border), borderRadius: BorderRadius.circular(DfTokens.rMedium)),
                   child: Row(children: [
                     Icon(Icons.search_rounded, color: context.df.textMuted),
@@ -129,8 +131,12 @@ class ApiHomeView extends GetView<ApiHomeController> {
                 ),
               ),
             ),
-            const SizedBox(height: 8),
-            const Align(alignment: Alignment.centerLeft, child: EnvChip()),
+            const SizedBox(height: 4),
+            Wrap(spacing: 6, children: [
+              const EnvChip(),
+              for (final (label, icon, route) in const [('Environments', Icons.tune_rounded, PageNames.apiEnvironments), ('Runner', Icons.playlist_play_rounded, PageNames.apiRunner), ('History', Icons.history_rounded, PageNames.apiHistory)])
+                ActionChip(key: ValueKey('api-home-${label.toLowerCase()}'), avatar: Icon(icon, size: 18), label: Text(label), onPressed: () => Get.toNamed<void>(route)),
+            ]),
             if (drafts.isNotEmpty) ...[
               const DfSectionHeader('Unsaved drafts'),
               DfListGroup(children: [
@@ -151,7 +157,7 @@ class ApiHomeView extends GetView<ApiHomeController> {
                   key: const ValueKey('api-empty'),
                   icon: Icons.folder_open_rounded,
                   title: 'No collections yet',
-                  message: 'Import a Postman collection, OpenAPI file or cURL command, or create a collection. You can also send a request without saving it.',
+                  message: 'Import a Postman collection, OpenAPI file or cURL command, or start with a new request.',
                   action: 'Import',
                   onAction: () => Get.toNamed<void>(PageNames.apiImport),
                 ),
@@ -172,7 +178,7 @@ class ApiHomeView extends GetView<ApiHomeController> {
                   DfTile(
                     key: ValueKey('api-col-${c.id}'),
                     title: c.name,
-                    subtitle: '${ws.requestCount(c.id)} requests · ${ws.folderCount(c.id)} folders${c.cloud == null ? '' : ' · Postman: ${cloudStateOf(c.cloud).$1}'}',
+                    subtitle: '${Format.count(ws.requestCount(c.id), 'request')} · ${Format.count(ws.folderCount(c.id), 'folder')}${c.cloud == null ? '' : ' · Postman: ${cloudStateOf(c.cloud).$1}'}',
                     icon: Icons.folder_special_rounded,
                     module: 'API',
                     onTap: () => Get.toNamed<void>(PageNames.apiCollection, arguments: {'collectionId': c.id}),
@@ -183,17 +189,9 @@ class ApiHomeView extends GetView<ApiHomeController> {
               DfListGroup(children: [for (final r in favs.take(10)) RequestTile(r, onTap: () => controller.openRequest(r))]),
             ],
             if (recents.isNotEmpty) ...[
-              DfSectionHeader('Recently used', action: 'History', onAction: () => Get.toNamed<void>(PageNames.apiHistory)),
+              const DfSectionHeader('Recently used'),
               DfListGroup(children: [for (final r in recents.take(5)) RequestTile(r, onTap: () => controller.openRequest(r))]),
             ],
-            const SizedBox(height: 20),
-            DfListGroup(children: [
-              DfTile(title: 'Environments & variables', subtitle: 'Import, edit and switch context', icon: Icons.layers_rounded, module: 'API', onTap: () => Get.toNamed<void>(PageNames.apiEnvironments)),
-              DfTile(title: 'Collection runner', subtitle: 'Run selected requests sequentially', icon: Icons.playlist_play_rounded, module: 'API', onTap: () => Get.toNamed<void>(PageNames.apiRunner)),
-              DfTile(title: 'History & saved responses', subtitle: 'Review and compare results', icon: Icons.history_rounded, module: 'API', onTap: () => Get.toNamed<void>(PageNames.apiHistory)),
-            ]),
-            const SizedBox(height: 12),
-            const DfBanner('Requests run from this phone: "localhost" is the phone itself. Imported scripts never run until you enable them for a collection.', tone: DfTone.info),
           ],
         );
       }),
@@ -201,27 +199,45 @@ class ApiHomeView extends GetView<ApiHomeController> {
   }
 }
 
-/// A request row: method, name, breadcrumb and URL.
+/// A request row: method, name and path, then host and location. [highlight] marks search matches.
 class RequestTile extends StatelessWidget {
-  const RequestTile(this.request, {super.key, this.onTap, this.trailing, this.breadcrumb});
+  const RequestTile(this.request, {super.key, this.onTap, this.trailing, this.breadcrumb, this.highlight = const []});
   final ApiRequest request;
   final VoidCallback? onTap;
   final Widget? trailing;
+
+  /// Location text; empty hides it where the location is obvious.
   final String? breadcrumb;
+  final List<String> highlight;
 
   @override
   Widget build(BuildContext context) {
     final crumb = breadcrumb ?? ApiWorkspace.to.breadcrumb(request);
+    final (origin, path) = splitDisplayUrl(request.rawUrl);
+    final where = [if (origin.isNotEmpty) origin, if (crumb.isNotEmpty) crumb].join('  ·  ');
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
       onTap: onTap,
       title: Wrap(
         spacing: 8,
-        runSpacing: 4,
+        runSpacing: 2,
         crossAxisAlignment: WrapCrossAlignment.center,
-        children: [MethodBadge(request.method), Text(request.name, style: context.tt.titleSmall), ?cloudAttentionChip(request)],
+        children: [MethodBadge(request.method), Text.rich(highlightSpan(context, request.name, highlight), style: context.tt.titleSmall), ?cloudAttentionChip(request)],
       ),
-      subtitle: Text('$crumb\n${request.rawUrl.isEmpty ? 'No URL' : request.rawUrl}', style: context.tt.bodySmall, maxLines: 3, overflow: TextOverflow.ellipsis),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: 2),
+          Text.rich(
+            highlightSpan(context, path.isEmpty ? 'No URL' : path, highlight),
+            key: ValueKey('api-path-${request.id}'),
+            style: AppTheme.mono(context, size: 12.5, color: context.df.text),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          if (where.isNotEmpty) Text.rich(highlightSpan(context, where, highlight), style: context.tt.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ],
+      ),
       trailing: trailing ?? (request.favorite ? Icon(Icons.star_rounded, color: context.df.warning, semanticLabel: 'Favorite') : null),
     );
   }

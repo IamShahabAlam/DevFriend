@@ -170,7 +170,6 @@ class JsonToolView extends GetView<JsonToolController> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const KitIntro(icon: Icons.data_object_rounded, text: 'Pretty-print, minify and validate JSON. Invalid JSON is reported with its line and column, never repaired.'),
           DfCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

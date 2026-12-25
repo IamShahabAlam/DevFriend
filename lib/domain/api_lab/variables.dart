@@ -157,12 +157,14 @@ class ResolutionContext {
 Map<String, VarValue> entriesToScope(List<VariableEntry> entries) {
   final out = <String, VarValue>{};
   for (final e in entries) {
-    if (e.key.isEmpty) continue;
-    final existing = out[e.key];
+    // References are trimmed, so keys are too: a mobile keyboard adds a space after an accepted suggestion.
+    final key = e.key.trim();
+    if (key.isEmpty) continue;
+    final existing = out[key];
     // An enabled entry beats a disabled one regardless of order; among enabled entries the last wins.
     if (existing != null && existing.enabled && !e.enabled) continue;
     final local = e.localValue;
-    out[e.key] = local != null
+    out[key] = local != null
         ? VarValue(local, enabled: e.enabled, secret: e.secret, local: true)
         : VarValue(e.value, enabled: e.enabled, secret: e.secret, secretMissing: e.secret && e.secretMissing, noValue: !(e.secret && e.secretMissing) && ValueKind.hasNoValue(e.valueKind));
   }
@@ -173,8 +175,8 @@ Map<String, VarValue> entriesToScope(List<VariableEntry> entries) {
 List<String> duplicateKeys(List<VariableEntry> entries) {
   final seen = <String>{};
   final dup = <String>{};
-  for (final e in entries.where((e) => e.enabled && e.key.isNotEmpty)) {
-    if (!seen.add(e.key)) dup.add(e.key);
+  for (final e in entries.where((e) => e.enabled && e.key.trim().isNotEmpty)) {
+    if (!seen.add(e.key.trim())) dup.add(e.key.trim());
   }
   return dup.toList();
 }

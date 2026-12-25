@@ -187,8 +187,7 @@ class PingView extends GetView<PingController> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const KitIntro(icon: Icons.network_ping_rounded, text: 'Measure reachability and response time of one host you choose.'),
-          const KitNetworkNotice(message: 'Running the test sends a few connections or packets from this device to the host you enter, one per second. Nothing runs in the background and no other hosts or ports are probed.'),
+          const KitNetworkNotice(message: 'Sends a few packets or connections, one per second.'),
           const SizedBox(height: 12),
           DfCard(
             child: Obx(() => Column(

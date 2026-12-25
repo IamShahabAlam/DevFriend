@@ -191,7 +191,7 @@ class ApiLabService extends GetxService {
 
   Set<String> _secretKeys(RequestChain chain, ApiEnvironment? env) => {
         for (final v in [..._ws.globalsFor(chain.collection).variables, ...?chain.collection?.variables, ...?env?.variables])
-          if (v.secret) v.key,
+          if (v.secret) v.key.trim(),
       };
 
   static void _overlay(Map<String, VarValue> scope, Map<String, String?> changes) {

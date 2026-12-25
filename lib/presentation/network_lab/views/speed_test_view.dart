@@ -216,7 +216,7 @@ class SpeedTestView extends GetView<SpeedTestController> {
                 if (controller.result.value != null && !running) _ResultCard(r: controller.result.value!),
                 const SizedBox(height: 12),
                 const DfBanner(
-                  'DevFriend is excluded from its own network simulation, so this measures your normal connection (a baseline), even while a simulation runs for other apps.',
+                  'This measures your normal connection, even while a simulation runs for other apps.',
                   tone: DfTone.info,
                 ),
                 DfSectionHeader('History', action: svc.history.isEmpty ? null : 'Clear', onAction: controller.clearHistory),

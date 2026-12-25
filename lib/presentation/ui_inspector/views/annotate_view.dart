@@ -11,6 +11,7 @@ import '../../../app/config/tokens.dart';
 import '../../../app/utils/custom_widgets/df_components.dart';
 import '../../../app/utils/custom_widgets/df_io.dart';
 import '../../../app/utils/custom_widgets/df_page.dart';
+import '../../../app/utils/custom_widgets/df_prompt.dart';
 import '../../../domain/ui_inspector/annotation_model.dart';
 import '../../../domain/ui_inspector/image_codec.dart';
 import '../../../domain/ui_inspector/measure_math.dart';
@@ -117,21 +118,9 @@ class AnnotateController extends GetxController {
   Future<void> addText(BuildContext context, Offset v) async {
     if (doc == null) return;
     final p = _clamp(transform.toImage(Pt(v.dx, v.dy)));
-    final ctrl = TextEditingController();
-    final text = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Add label'),
-        content: TextField(controller: ctrl, autofocus: true, maxLength: 80, decoration: const InputDecoration(labelText: 'Text')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Add')),
-        ],
-      ),
-    );
-    ctrl.dispose();
-    if (text == null || text.trim().isEmpty) return;
-    doc!.add(Annotation(tool: AnnotTool.text, points: [p], color: color.value, stroke: stroke, text: text.trim()));
+    final text = await dfPrompt(context, title: 'Add label', label: 'Text', confirm: 'Add', maxLength: 80);
+    if (text == null) return;
+    doc!.add(Annotation(tool: AnnotTool.text, points: [p], color: color.value, stroke: stroke, text: text));
     changed();
   }
 
@@ -346,7 +335,7 @@ class AnnotateView extends GetView<AnnotateController> {
                     DfEmptyState(
                       icon: Icons.draw_outlined,
                       title: 'Annotate a screenshot',
-                      message: 'Arrows, boxes, circles, labels, highlighter, redaction and crop. You export a flattened copy; the original is never changed.',
+                      message: 'Mark up, redact or crop a copy. The original is never changed.',
                       action: 'Open screenshot',
                       onAction: controller.open,
                     ),

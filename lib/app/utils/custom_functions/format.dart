@@ -32,6 +32,9 @@ class Format {
   }
 
   /// Local date/time for a UTC timestamp.
+  /// "1 request", "2 requests".
+  static String count(int n, String noun) => '$n $noun${n == 1 ? '' : 's'}';
+
   static String dateTime(DateTime utc) => DateFormat.yMMMd().add_Hms().format(utc.toLocal());
 
   static String relative(DateTime utc) {

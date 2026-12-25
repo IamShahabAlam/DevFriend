@@ -107,13 +107,13 @@ class ScopeView extends GetView<ScopeController> {
             ),
             const SizedBox(height: 12),
             const DfBanner(
-              'DevFriend is excluded from the simulation so its controls stay reachable. Its own speed test therefore measures your normal connection (a baseline), not the simulated one. Use a separate app to measure shaped traffic.',
+              'DevFriend itself is excluded, so its speed test always measures your normal connection.',
               tone: DfTone.info,
             ),
             const SizedBox(height: 12),
             if (d.allApps)
               const DfBanner(
-                'Every eligible app (except DevFriend) will be affected, including background sync, messaging and other services. Use only on a device you are authorised to test.',
+                'Every app except DevFriend is affected, including messaging and background sync. Use only on a device you are authorised to test.',
                 tone: DfTone.warning,
                 title: 'Impact warning',
               )
@@ -142,7 +142,7 @@ class ScopeView extends GetView<ScopeController> {
                 const DfEmptyState(
                   icon: Icons.apps_outage_rounded,
                   title: 'No apps visible',
-                  message: 'The system did not list any apps DevFriend can target. Android limits which installed apps are visible to other apps, and this platform may not support per-app simulation.',
+                  message: 'The system did not list any apps DevFriend can target.',
                 )
               else if (visible.isEmpty)
                 const DfEmptyState(icon: Icons.search_off_rounded, title: 'No matching apps', message: 'Try another name or package, or show system apps.')
@@ -170,7 +170,7 @@ class ScopeView extends GetView<ScopeController> {
                 ]),
               ],
               const SizedBox(height: 12),
-              Text('Only apps visible to DevFriend under Android package-visibility rules are listed. Work-profile apps and traffic the OS exempts from VPNs cannot be targeted.', style: context.tt.bodySmall),
+              Text('Android does not list every installed app. Work-profile apps cannot be targeted.', style: context.tt.bodySmall),
             ],
           ],
         );

@@ -1,15 +1,15 @@
 # DevFriend: testing report
 
-Test date: 2026-12-15, automated checks rerun 2026-12-18 after the Postman connection and the app id change. Environment: Windows 10, Flutter 3.38.7 / Dart 3.10.7, Android emulator `Pixel_8_API_36` (Android 16, x86_64). No physical device or macOS machine was available.
+Test date: 2026-12-15, automated checks rerun 2026-12-18 after the Postman connection and the app id change, and 2026-12-26 after the UI and environments work. Environment: Windows 10, Flutter 3.38.7 / Dart 3.10.7, Android emulator `Pixel_8_API_36` (Android 16, x86_64). No physical device or macOS machine was available.
 
 ## Summary
 
 | Check | Result |
 |---|---|
-| `flutter analyze` | No issues found (2026-12-18) |
-| `flutter test` (whole project) | **765 passed, 0 failed** (3 min 6 s, 2026-12-18). It was 704 on 2026-12-15; the Postman tests account for the rest. |
+| `flutter analyze` | No issues found (2026-12-26) |
+| `flutter test` (whole project) | **802 passed, 0 failed** (2026-12-26, run as three parallel groups). It was 765 on 2026-12-18. |
 | Android release APK (R8) | Built (78.5 MB, 2026-12-18) as `com.devcatstudios.devfriend`. Checked in the APK: the network engine library registers its natives on `com/devcatstudios/devfriend/network/HevTunnel` for all three ABIs, R8 kept that class, and no `com.example.devfriend` reference remains. |
-| Emulator smoke test (release build) | Passed on 2026-12-15 with the old app id. Not repeated after the rename (no emulator was running). |
+| Emulator smoke test (release build) | Passed on 2026-12-26 (x86_64 APK, current app id): environment and variable create, autocomplete, typo fix, real request to a local server, save, search by path, restart, environment delete. No crash in logcat. Network simulation, mock location and the overlay were not repeated. |
 | Real Android device | **Pending** |
 | iOS build and device | **Pending** (needs macOS and Xcode) |
 
@@ -25,6 +25,7 @@ All tests run without the internet: HTTP, DNS, TLS and ping tests use loopback s
 | Device Lab | 3 files in `features/device_lab/` | Field sources and Restricted values, report generation, app filtering, touch grid, tone generation, screens. |
 | API Lab | 9 files in `features/api_lab/` | cURL and OpenAPI parsing, Postman fixtures, assertions, comparison, cookie jar, OAuth 2.0 (PKCE, refresh), the HTTP engine on real sockets (cancellation, timeout, redirects, size caps), runner, and 10 widget tests (import review and commit, a real request through the editor with history redaction, response tabs and masking, environment secrets kept out of Hive, encrypted drafts, runner confirmation, 320 px layouts). |
 | API Lab: Postman connection | `postman_engines_test.dart`, `postman_service_test.dart`, `postman_widget_test.dart` (fakes in `postman_fakes.dart`) | REST transport pinned to the regional origin (no redirects, reads back off, writes never retried). MCP client: initialize, sessions, pagination, SSE, schema-checked arguments. OAuth: discovery, registration, PKCE S256, state, resource, exact redirect, cancel and denial. The service flows run over both transports: pull sync with exact values, conflicts and remote deletions never overwrite local work, confirmed single publish (a double tap writes once), offline/401/403/429/quota without lost drafts, ambiguous writes checked rather than duplicated, account isolation, disconnect and revoke. |
+| API Lab: environments and rollback | `environment_flow_test.dart`, `variable_suggest_test.dart`, `rollback_test.dart` | Environment and variable create, edit, search, delete and persistence at 390 × 844, autocomplete and unresolved variables, 320 px / 200% text, history search, rollback of requests, collections and environments including secrets and conflicts. |
 | API Lab scripts | 8 files in `features/api_lab/scripting/` (199 tests) | Language subset, built-ins, `pm` API, Chai assertions, unsupported-API detection, step/allocation/time budgets, isolate kill on runaway regex, sandbox escapes (`Function` constructor, `eval`, prototype pollution), variable templating. |
 | UI Inspector | 5 files in `features/ui_inspector/` | Colour maths and WCAG contrast, colour history (50, deduplicated), annotation model, screenshot screens, overlay session lifecycle including Stop All and native interruption. |
 | Dev Toolkit | 7 files in `features/dev_toolkit/` | Codecs, hashes, JWT, UUID, JSON, diff, regex, barcodes and check digits, time zones, exact calculators, units, DNS wire format, TLS against throwaway localhost certificates, image tools, snippets with secure storage, screens. |

@@ -68,7 +68,7 @@ class RateEditor extends StatelessWidget {
       create: () => RateEditorController(kbps),
       didUpdate: (c) => c.sync(kbps),
       builder: (c) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Wrap(
             alignment: WrapAlignment.spaceBetween,
@@ -89,8 +89,8 @@ class RateEditor extends StatelessWidget {
           if (!unlimited)
             Wrap(
               spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.start,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 SizedBox(
                   width: 150,
@@ -217,9 +217,9 @@ class CapStepSlider extends StatelessWidget {
           onChanged: (v) => onChanged(steps[v.round()]),
         ),
         Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Flexible(child: Text('Block', style: context.tt.labelSmall?.copyWith(color: context.df.textMuted))),
-            const Spacer(),
             Flexible(child: Text('Unlimited', textAlign: TextAlign.end, style: context.tt.labelSmall?.copyWith(color: context.df.textMuted))),
           ],
         ),

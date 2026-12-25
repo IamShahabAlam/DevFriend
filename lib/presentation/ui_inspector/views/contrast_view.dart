@@ -199,8 +199,7 @@ class ContrastView extends GetView<ContrastController> {
             ),
             const SizedBox(height: 12),
             const DfBanner(
-              'Large text means at least 18 pt (24 px) regular or 14 pt (about 18.7 px) bold. Non-text contrast (3:1) applies to icons, borders and focus indicators. '
-              'Sampling colours and checking contrast is one part of accessibility, not a full audit.',
+              'Large text means at least 18 pt (24 px) regular or 14 pt (about 18.7 px) bold. Non-text contrast (3:1) applies to icons, borders and focus indicators. This is one check, not a full audit.',
               title: 'About these results',
             ),
           ],

@@ -76,8 +76,7 @@ class HardwareHubView extends GetView<HardwareHubController> {
               ])),
           const SizedBox(height: 12),
           const DfBanner(
-            'Tests run only when you start them. Camera, microphone and sensors are released when you leave a test or the app goes to the background. '
-            'Results are what you report; DevFriend does not judge hardware automatically. Recordings and photos are discarded.',
+            'Results are what you report. Recordings and photos are discarded.',
             icon: Icons.verified_user_outlined,
           ),
         ],

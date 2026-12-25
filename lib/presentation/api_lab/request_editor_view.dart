@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 import '../../routes/app_pages.dart';
@@ -16,12 +17,13 @@ import '../../app/utils/custom_widgets/df_components.dart';
 import '../../app/utils/custom_widgets/df_io.dart';
 import '../../app/utils/custom_widgets/df_local.dart';
 import '../../app/utils/custom_widgets/df_page.dart';
+import '../../app/utils/custom_widgets/df_prompt.dart';
 import '../../data/repositories/api_lab/api_workspace.dart';
-import '../../domain/api_lab/assertions.dart';
 import '../../domain/api_lab/curl.dart';
 import '../../domain/api_lab/model.dart';
 import '../../domain/api_lab/postman_cloud.dart';
 import '../../domain/api_lab/request_builder.dart';
+import '../../domain/api_lab/variable_suggest.dart';
 import '../../domain/api_lab/variables.dart';
 import '../../data/services/api_lab/api_lab_service.dart';
 import '../../data/services/api_lab/postman_service.dart';
@@ -30,6 +32,7 @@ import 'widgets/editors.dart';
 import 'widgets/postman_widgets.dart';
 import 'widgets/response_panel.dart';
 import 'widgets/script_review.dart';
+import 'widgets/variable_fields.dart';
 
 const _tabs = ['Params', 'Auth', 'Headers', 'Body', 'Scripts', 'Settings'];
 
@@ -65,6 +68,9 @@ class RequestEditorController extends GetxController {
   final preflightOpen = false.obs;
   final publishing = false.obs;
 
+  /// Whether the inline row of further actions is shown.
+  final actionsOpen = false.obs;
+
   /// Requests sent to the target API from this editor (none of them writes to Postman).
   int sentCount = 0;
 
@@ -81,6 +87,9 @@ class RequestEditorController extends GetxController {
   final responseKey = GlobalKey();
 
   VarStatus? Function(String)? lookup;
+
+  /// Variables that apply to this request, for autocomplete.
+  ResolutionContext? vars;
   CancelToken? _cancel;
   Timer? _saveTimer;
   Timer? _planTimer;
@@ -176,7 +185,8 @@ class RequestEditorController extends GetxController {
 
   void _refreshLookup() {
     final chain = plan.value?.chain ?? const RequestChain();
-    final l = lookupFor(svc.contextFor(chain));
+    final ctx = vars = svc.contextFor(chain);
+    final l = lookupFor(ctx);
     lookup = l;
     url.lookup = l;
     bodyText.lookup = l;
@@ -232,6 +242,86 @@ class RequestEditorController extends GetxController {
   void onUrlChanged(String s) {
     draft.setRawUrl(s);
     changed();
+  }
+
+  // ─────────────────────────────────────────── variables
+
+  /// Where a variable created from this request goes: the active environment, else the Postman collection
+  /// (phone globals do not apply to its requests), else the phone's globals.
+  (String, Future<void> Function(Map<String, String?>)) _variableTarget() {
+    final env = ws.activeEnvironment;
+    if (env != null) return (env.name, (ch) => ws.applyVariableChanges(ws.environment(env.id)!, ch));
+    final col = ws.collection(draft.collectionId);
+    if (col?.cloud != null) return ('${col!.name} (this phone)', (ch) => ws.applyCollectionVariableChanges(col.id, ch));
+    return ('Globals', (ch) => ws.applyVariableChanges(ws.globals, ch));
+  }
+
+  /// Asks for a value and stores it where this request can use it.
+  Future<void> createVariable(BuildContext context, String name, {String initial = ''}) async {
+    final (target, write) = _variableTarget();
+    final value = await dfPrompt(context, title: 'Set {{$name}}', label: 'Value in $target', initial: initial, code: true, allowEmpty: true);
+    if (value == null) return;
+    try {
+      await write({name: value});
+      await refreshPlan();
+      DfFeedback.toast('Saved in $target');
+    } catch (e) {
+      Logger.logs('Create variable failed: ${e.runtimeType}');
+      DfFeedback.toast('Could not save the variable', error: true);
+    }
+  }
+
+  Future<void> useEnvironment(ApiEnvironment e) async {
+    await ws.setActiveEnvironment(e.id);
+    await refreshPlan();
+    DfFeedback.toast('"${e.name}" is active');
+  }
+
+  /// Other environments that define [name] with a usable value.
+  List<ApiEnvironment> environmentsDefining(String name) => [
+        for (final e in ws.environments)
+          if (e.id != ws.activeEnvironment?.id && !varStatusBlocks(lookupFor(ResolutionContext.fromEntries(environment: e.variables))(name) ?? VarStatus.missing)) e,
+      ];
+
+  List<String> similarTo(String name) =>
+      renameReferences(draft, name, name, dryRun: true) == 0 ? const [] : similarNames(name, [for (final s in vars?.scopes.values ?? const <Map<String, VarValue>>[]) ...s.keys]);
+
+  void replaceVariable(String from, String to) {
+    renameReferences(draft, from, to);
+    _syncText();
+    changed();
+  }
+
+  // ─────────────────────────────────────────── rollback
+
+  bool get canRollBack => link != null && (link!.hasLocalChanges || link!.state == CloudState.conflict);
+
+  Future<void> rollBack(BuildContext context) async {
+    if (pm.phase.value == PostmanPhase.syncing) {
+      DfFeedback.toast('Wait until the sync has finished', error: true);
+      return;
+    }
+    try {
+      await flush();
+      final p = await ws.rollbackPreview(LinkedKind.request, draft.id);
+      if (p == null || !context.mounted) return;
+      if (!await showRollbackSheet(context, p)) return;
+      final r = await ws.rollback(LinkedKind.request, draft.id);
+      final saved = await ws.hydratedRequest(draft.id);
+      if (saved != null) {
+        _saveTimer?.cancel();
+        draftId = saved.id;
+        _replaceDraft(saved);
+        _baseline = canonicalRequest(saved);
+        dirty.value = false;
+        restored.value = false;
+      }
+      DfFeedback.toast(rollbackMessage(r));
+      await refreshPlan();
+    } catch (e) {
+      Logger.logs('Rollback failed: ${e.runtimeType}');
+      DfFeedback.toast('The changes could not be rolled back', error: true);
+    }
   }
 
   void onQueryRowsChanged() {
@@ -691,6 +781,9 @@ class RequestEditorController extends GetxController {
     _planTimer?.cancel();
     if (_saveTimer != null) unawaited(flush());
     _cancel?.cancel('Editor closed');
+    for (final c in [url, name, bodyText, gqlQuery, gqlVars, preScript, testScript]) {
+      c.dispose();
+    }
     super.onClose();
   }
 }
@@ -820,8 +913,9 @@ class RequestEditorView extends GetView<RequestEditorController> {
           const SizedBox(height: 8),
           DfBanner('Unsaved changes from your last session were restored.', title: 'Draft restored', tone: DfTone.info, action: 'Discard draft', onAction: c.discard),
         ],
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         DfCard(
+          padding: const EdgeInsets.all(10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -833,53 +927,34 @@ class RequestEditorView extends GetView<RequestEditorController> {
                   style: AppTheme.mono(context),
                   keyboardType: TextInputType.url,
                   autocorrect: false,
-                  decoration: const InputDecoration(labelText: 'URL', hintText: 'https://api.example.com/v1/users'),
+                  enableSuggestions: false,
+                  minLines: 1,
+                  maxLines: 3,
+                  inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'[\r\n]'))],
+                  decoration: const InputDecoration(hintText: 'https://api.example.com or {{baseUrl}}'),
                   onChanged: c.onUrlChanged,
                 );
-                if (box.maxWidth < 340) return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [method, const SizedBox(height: 8), urlField]);
-                return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [method, const SizedBox(width: 8), Expanded(child: urlField)]);
+                if (!DfPair.fits(context, box.maxWidth, 280)) return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [method, const SizedBox(height: 6), urlField]);
+                return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [method, const SizedBox(width: 6), Expanded(child: urlField)]);
               }),
-              const SizedBox(height: 12),
-              TextField(key: const ValueKey('api-name'), controller: c.name, decoration: const InputDecoration(labelText: 'Request name'), onChanged: c.onNameChanged),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  EnvChip(onChanged: c.refreshPlan),
-                  TextButton(onPressed: () => c.preflightOpen.toggle(), child: const Text('Resolve variables')),
-                ],
+              VarSuggestions(field: c.url, vars: c.vars, onChanged: c.onUrlChanged, onCreate: (n) => c.createVariable(context, n)),
+              _unresolved(context),
+              const SizedBox(height: 6),
+              DfPair(
+                TextField(key: const ValueKey('api-name'), controller: c.name, decoration: const InputDecoration(hintText: 'Request name', isDense: true), onChanged: c.onNameChanged),
+                Align(alignment: Alignment.centerLeft, child: EnvChip(onChanged: c.refreshPlan)),
+                flex: const (3, 2),
               ),
+              _actions(context),
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 6),
         _preflight(context),
-        const SizedBox(height: 12),
+        const SizedBox(height: 4),
         DfChoiceChips<String>(values: _tabs, selected: c.tab.value, label: (t) => _tabLabel(t), onSelected: (t) => c.tab.value = t),
-        const SizedBox(height: 12),
-        DfCard(key: ValueKey('api-tab-${c.tab.value}-${c.epoch}'), child: _tab(context)),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            OutlinedButton.icon(key: const ValueKey('api-save'), onPressed: () => c.save(context), icon: const Icon(Icons.check_rounded), label: const Text('Save')),
-            OutlinedButton.icon(key: const ValueKey('api-save-as'), onPressed: () => c.saveAs(context), icon: const Icon(Icons.note_add_outlined), label: const Text('Save as')),
-            if (c.pm.connected && c.link?.state != CloudState.remoteDeleted)
-              OutlinedButton.icon(
-                key: const ValueKey('api-publish'),
-                onPressed: c.publishing.value ? null : () => c.publish(context),
-                icon: const Icon(Icons.cloud_upload_rounded),
-                label: const Text('Save to Postman'),
-              ),
-            OutlinedButton.icon(onPressed: c.copyCurl, icon: const Icon(Icons.copy_rounded), label: const Text('Copy cURL')),
-            OutlinedButton.icon(onPressed: () => c.copyCurl(share: true), icon: const Icon(Icons.ios_share_rounded), label: const Text('Share cURL')),
-            if (c.dirty.value || c.restored.value)
-              TextButton.icon(key: const ValueKey('api-discard'), onPressed: c.discard, icon: const Icon(Icons.delete_outline_rounded), label: const Text('Discard draft')),
-          ],
-        ),
+        const SizedBox(height: 4),
+        DfCard(key: ValueKey('api-tab-${c.tab.value}-${c.epoch}'), padding: const EdgeInsets.all(8), child: _tab(context)),
         if (c.sending.value) ...[
           const SizedBox(height: 16),
           LinearProgressIndicator(value: c.total.value == null || c.total.value == 0 ? null : (c.received.value / c.total.value!).clamp(0, 1)),
@@ -901,6 +976,79 @@ class RequestEditorView extends GetView<RequestEditorController> {
           ),
         ],
       ],
+    );
+  }
+
+  /// Save, discard and an inline row with the less frequent actions, next to what they act on.
+  Widget _actions(BuildContext context) {
+    final c = controller;
+    final open = c.actionsOpen.value;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            FilledButton.tonalIcon(key: const ValueKey('api-save'), onPressed: () => c.save(context), icon: const Icon(Icons.save_outlined, size: 18), label: const Text('Save')),
+            if (c.dirty.value || c.restored.value) TextButton(key: const ValueKey('api-discard'), onPressed: c.discard, child: const Text('Discard')),
+            TextButton.icon(
+              key: const ValueKey('api-more'),
+              onPressed: c.actionsOpen.toggle,
+              icon: Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 18),
+              label: Text(open ? 'Less' : 'More'),
+            ),
+          ],
+        ),
+        if (open)
+          Wrap(
+            spacing: 8,
+            children: [
+              OutlinedButton.icon(key: const ValueKey('api-save-as'), onPressed: () => c.saveAs(context), icon: const Icon(Icons.note_add_outlined, size: 18), label: const Text('Save as')),
+              if (c.pm.connected && c.link?.state != CloudState.remoteDeleted)
+                OutlinedButton.icon(
+                  key: const ValueKey('api-publish'),
+                  onPressed: c.publishing.value ? null : () => c.publish(context),
+                  icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                  label: const Text('Save to Postman'),
+                ),
+              if (c.canRollBack)
+                OutlinedButton.icon(
+                  key: const ValueKey('api-rollback-open'),
+                  onPressed: () => c.rollBack(context),
+                  icon: const Icon(Icons.undo_rounded, size: 18),
+                  label: const Text('Roll back local changes'),
+                ),
+              OutlinedButton.icon(onPressed: c.copyCurl, icon: const Icon(Icons.copy_rounded, size: 18), label: const Text('Copy cURL')),
+              OutlinedButton.icon(onPressed: () => c.copyCurl(share: true), icon: const Icon(Icons.ios_share_rounded, size: 18), label: const Text('Share cURL')),
+            ],
+          ),
+      ],
+    );
+  }
+
+  /// Variables of this request that have no usable value. Each opens its ways out.
+  Widget _unresolved(BuildContext context) {
+    final bad = controller.plan.value?.preflight.unresolved ?? const <VarUse>[];
+    if (bad.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Wrap(
+        spacing: 6,
+        children: [
+          for (final v in bad.take(8))
+            ActionChip(
+              key: ValueKey('api-unresolved-${v.name}'),
+              visualDensity: VisualDensity.compact,
+              backgroundColor: context.df.errorBg,
+              side: BorderSide(color: context.df.error),
+              avatar: Icon(Icons.error_outline_rounded, size: 16, color: context.df.error),
+              label: Text('{{${v.name}}} · ${varStatusLabel(v.status)}', overflow: TextOverflow.ellipsis),
+              tooltip: 'Fix this variable',
+              onPressed: () => _variableSheet(context, v),
+            ),
+        ],
+      ),
     );
   }
 
@@ -939,14 +1087,15 @@ class RequestEditorView extends GetView<RequestEditorController> {
           ListTile(
             key: const ValueKey('api-preflight'),
             leading: Icon(blocking > 0 ? Icons.report_gmailerrorred_rounded : Icons.fact_check_outlined, color: blocking > 0 ? context.df.error : null),
-            title: const Text('Preflight'),
-            subtitle: Text(summary, style: context.tt.bodySmall),
+            dense: true,
+            visualDensity: VisualDensity.compact,
+            title: Text.rich(TextSpan(children: [const TextSpan(text: 'Preflight  '), TextSpan(text: summary, style: context.tt.bodySmall)]), maxLines: 3, overflow: TextOverflow.ellipsis),
             trailing: Icon(c.preflightOpen.value ? Icons.expand_less_rounded : Icons.expand_more_rounded),
             onTap: () => c.preflightOpen.toggle(),
           ),
           if (c.preflightOpen.value && p != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -1002,11 +1151,17 @@ class RequestEditorView extends GetView<RequestEditorController> {
   }
 
   void _variableSheet(BuildContext context, VarUse v) {
+    final ctl = controller;
+    final elsewhere = v.blocks ? ctl.environmentsDefining(v.name) : const <ApiEnvironment>[];
+    final similar = v.status == VarStatus.missing ? ctl.similarTo(v.name) : const <String>[];
+    final phoneGlobal = v.blocks && ctl.ws.collection(ctl.draft.collectionId)?.cloud != null ? ctl.ws.globals.variables.firstWhereOrNull((x) => x.key.trim() == v.name && x.enabled) : null;
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
       builder: (c) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
+          key: const ValueKey('api-variable-sheet'),
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1017,14 +1172,56 @@ class RequestEditorView extends GetView<RequestEditorController> {
               DfKeyValue('Status', varStatusLabel(v.status), copyable: false),
               DfKeyValue('Source', v.scope == null ? 'Not defined in any enabled scope' : varScopeLabel(v.scope!), copyable: false),
               if (v.value != null && !v.blocks) v.secret ? MaskedValue(v.value!) : DfKeyValue('Value', v.value!, mono: true),
+              if (phoneGlobal != null) Text('It exists in the phone globals, which do not apply to Postman requests.', style: c.tt.bodySmall),
+              if (similar.isNotEmpty) ...[
+                const DfSectionHeader('Did you mean', padding: EdgeInsets.fromLTRB(0, 8, 0, 0)),
+                Wrap(spacing: 8, children: [
+                  for (final s in similar)
+                    ActionChip(
+                      key: ValueKey('api-similar-$s'),
+                      label: Text('{{$s}}', style: AppTheme.mono(c)),
+                      onPressed: () {
+                        Navigator.pop(c);
+                        ctl.replaceVariable(v.name, s);
+                      },
+                    ),
+                ]),
+              ],
+              if (elsewhere.isNotEmpty) ...[
+                const DfSectionHeader('Defined in another environment', padding: EdgeInsets.fromLTRB(0, 8, 0, 0)),
+                Wrap(spacing: 8, children: [
+                  for (final e in elsewhere.take(6))
+                    ActionChip(
+                      key: ValueKey('api-use-env-${e.id}'),
+                      avatar: const Icon(Icons.layers_rounded, size: 18),
+                      label: Text('Use ${e.name}'),
+                      onPressed: () {
+                        Navigator.pop(c);
+                        ctl.useEnvironment(e);
+                      },
+                    ),
+                ]),
+              ],
               const SizedBox(height: 8),
-              FilledButton.tonal(
-                onPressed: () {
-                  Navigator.pop(c);
-                  Get.toNamed<void>(PageNames.apiEnvironments);
-                },
-                child: const Text('Edit environments & globals'),
-              ),
+              Wrap(spacing: 8, children: [
+                if (const {VarStatus.missing, VarStatus.noValue, VarStatus.secretMissing}.contains(v.status))
+                  FilledButton.icon(
+                    key: const ValueKey('api-variable-create'),
+                    onPressed: () {
+                      Navigator.pop(c);
+                      ctl.createVariable(context, v.name, initial: phoneGlobal == null || phoneGlobal.secret ? '' : phoneGlobal.value);
+                    },
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Set value'),
+                  ),
+                OutlinedButton(
+                  onPressed: () {
+                    Navigator.pop(c);
+                    Get.toNamed<void>(PageNames.apiEnvironments);
+                  },
+                  child: const Text('Edit environments'),
+                ),
+              ]),
             ],
           ),
         ),
@@ -1039,6 +1236,8 @@ class RequestEditorView extends GetView<RequestEditorController> {
       case 'Auth':
         final eff = c.plan.value?.preflight.auth;
         return AuthEditor(
+          vars: c.vars,
+          onCreateVariable: (n) => c.createVariable(context, n),
           auth: d.auth,
           ownerId: d.id,
           allowInherit: true,
@@ -1051,13 +1250,7 @@ class RequestEditorView extends GetView<RequestEditorController> {
           },
         );
       case 'Headers':
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            KvRowsEditor(rows: d.headers, onChanged: c.changed, lookup: c.lookup, isSecretKey: isSensitiveHeader, idPrefix: 'h', addLabel: 'Add header', emptyText: 'No headers.'),
-            Text('Auth and a suggested Content-Type are added at send time when not set here (see Preflight). Duplicate header names are kept in order.', style: context.tt.bodySmall),
-          ],
-        );
+        return KvRowsEditor(rows: d.headers, vars: c.vars, onCreateVariable: (n) => c.createVariable(context, n), onChanged: c.changed, lookup: c.lookup, isSecretKey: isSensitiveHeader, idPrefix: 'h', addLabel: 'Add header', emptyText: 'No headers.');
       case 'Body':
         return _bodyTab(context);
       case 'Scripts':
@@ -1068,14 +1261,14 @@ class RequestEditorView extends GetView<RequestEditorController> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Query parameters', style: context.tt.titleSmall),
-            KvRowsEditor(rows: d.query, onChanged: c.onQueryRowsChanged, lookup: c.lookup, idPrefix: 'q', addLabel: 'Add parameter', emptyText: 'No query parameters.'),
+            if (d.pathVars.isNotEmpty) Text('Query parameters', style: context.tt.titleSmall),
+            KvRowsEditor(rows: d.query, vars: c.vars, onCreateVariable: (n) => c.createVariable(context, n), onChanged: c.onQueryRowsChanged, lookup: c.lookup, idPrefix: 'q', addLabel: 'Add parameter', emptyText: 'No query parameters.'),
             if (d.pathVars.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text('Path variables', style: context.tt.titleSmall),
-              KvRowsEditor(rows: d.pathVars, onChanged: c.changed, lookup: c.lookup, fixedKeys: true, idPrefix: 'pv'),
+              const SizedBox(height: 4),
+              KvRowsEditor(rows: d.pathVars, vars: c.vars, onCreateVariable: (n) => c.createVariable(context, n), onChanged: c.changed, lookup: c.lookup, fixedKeys: true, idPrefix: 'pv'),
             ],
-            const DfBanner('Enabled query parameters are part of the URL; disabled rows are kept but not sent. Use {{name}} for variables and :name for path variables.', tone: DfTone.info),
           ],
         );
     }
@@ -1100,44 +1293,56 @@ class RequestEditorView extends GetView<RequestEditorController> {
           b.mode = m;
           c.changed();
         }),
-        const SizedBox(height: 12),
         ...switch (b.mode) {
-          BodyMode.none => [Text('This request has no body.', style: context.tt.bodyMedium)],
+          BodyMode.none => const <Widget>[],
           BodyMode.raw => [
-              DfChoiceChips<String>(
-                values: const ['json', 'text', 'xml', 'html', 'javascript'],
-                selected: b.language,
-                label: (l) => switch (l) { 'json' => 'JSON', 'text' => 'Text', 'xml' => 'XML', 'html' => 'HTML', _ => 'JavaScript' },
-                onSelected: (l) {
-                  b.language = l;
-                  c.changed();
-                },
-              ),
-              const SizedBox(height: 8),
+              Row(children: [
+                Expanded(
+                  child: DfChoiceChips<String>(
+                    values: const ['json', 'text', 'xml', 'html', 'javascript'],
+                    selected: b.language,
+                    label: (l) => switch (l) { 'json' => 'JSON', 'text' => 'Text', 'xml' => 'XML', 'html' => 'HTML', _ => 'JavaScript' },
+                    onSelected: (l) {
+                      b.language = l;
+                      c.changed();
+                    },
+                  ),
+                ),
+                if (b.language == 'json') DfRowIcon(Icons.data_object_rounded, key: const ValueKey('api-format-json'), tooltip: 'Format and validate JSON', onPressed: c.formatJson),
+              ]),
+              const SizedBox(height: 4),
               TextField(
                 key: const ValueKey('api-body-raw'),
                 controller: c.bodyText,
                 minLines: 6,
                 maxLines: 18,
                 style: AppTheme.mono(context),
+                autocorrect: false,
+                enableSuggestions: false,
+                smartQuotesType: SmartQuotesType.disabled,
+                smartDashesType: SmartDashesType.disabled,
                 decoration: const InputDecoration(hintText: '{\n  "name": "value"\n}'),
                 onChanged: (s) {
                   b.raw = s;
                   c.changed();
                 },
               ),
-              if (b.language == 'json') Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: c.formatJson, icon: const Icon(Icons.data_object_rounded), label: const Text('Format / validate JSON'))),
-              Text('Content-Type ${b.suggestedContentType} is added unless you set one in Headers.', style: context.tt.bodySmall),
+              VarSuggestions(
+                field: c.bodyText,
+                vars: c.vars,
+                onChanged: (s) {
+                  b.raw = s;
+                  c.changed();
+                },
+                onCreate: (n) => c.createVariable(context, n),
+              ),
             ],
-          BodyMode.urlencoded => [KvRowsEditor(rows: b.urlencoded, onChanged: c.changed, lookup: c.lookup, idPrefix: 'ue', addLabel: 'Add field')],
+          BodyMode.urlencoded => [KvRowsEditor(rows: b.urlencoded, vars: c.vars, onCreateVariable: (n) => c.createVariable(context, n), onChanged: c.changed, lookup: c.lookup, idPrefix: 'ue', addLabel: 'Add field')],
           BodyMode.formdata => [
-              KvRowsEditor(rows: b.formdata, onChanged: c.changed, lookup: c.lookup, idPrefix: 'fd', allowFiles: true, onPickFile: c.pickFormFile, addLabel: 'Add field'),
-              Text('Files are copied into private app storage when you choose them; imported file paths are references only. The multipart boundary is generated automatically.', style: context.tt.bodySmall),
+              KvRowsEditor(rows: b.formdata, vars: c.vars, onCreateVariable: (n) => c.createVariable(context, n), onChanged: c.changed, lookup: c.lookup, idPrefix: 'fd', allowFiles: true, onPickFile: c.pickFormFile, addLabel: 'Add field'),
             ],
           BodyMode.file => [
-              Text(b.fileName ?? (b.fileSrc == null ? 'No file chosen.' : 'Imported reference: ${b.fileSrc} (choose the file again)'), style: context.tt.bodyMedium),
-              const SizedBox(height: 8),
-              Align(alignment: Alignment.centerLeft, child: OutlinedButton.icon(onPressed: c.pickBodyFile, icon: const Icon(Icons.attach_file_rounded), label: const Text('Choose file'))),
+              Align(alignment: Alignment.centerLeft, child: OutlinedButton.icon(onPressed: c.pickBodyFile, icon: const Icon(Icons.attach_file_rounded, size: 18), label: Text(b.fileName ?? (b.fileSrc == null ? 'Choose file' : 'Choose again: ${b.fileSrc}'), maxLines: 1, overflow: TextOverflow.ellipsis))),
             ],
           BodyMode.graphql => [
               TextField(controller: c.gqlQuery, minLines: 5, maxLines: 14, style: AppTheme.mono(context), decoration: const InputDecoration(labelText: 'Query'), onChanged: (s) {
@@ -1149,7 +1354,6 @@ class RequestEditorView extends GetView<RequestEditorController> {
                 b.graphqlVariables = s;
                 c.changed();
               }),
-              Text('Sent as an HTTP POST body {"query", "variables"}. Subscriptions and schema explorer are not available.', style: context.tt.bodySmall),
             ],
         },
       ],
@@ -1172,17 +1376,14 @@ class RequestEditorView extends GetView<RequestEditorController> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (col != null)
-          DfBanner(
-            col.scriptsEnabled ? 'Scripts are enabled for "${col.name}".' : 'Scripts are disabled for "${col.name}". Sending asks for "Send without scripts".',
-            tone: col.scriptsEnabled ? DfTone.success : DfTone.warning,
-            action: 'Review scripts',
-            onAction: () => showScriptReview(context, col.id),
-          )
+          Row(children: [
+            Expanded(child: Align(alignment: Alignment.centerLeft, child: DfStatusChip(col.scriptsEnabled ? 'Scripts enabled' : 'Scripts disabled', tone: col.scriptsEnabled ? DfTone.success : DfTone.warning))),
+            TextButton(onPressed: () => showScriptReview(context, col.id), child: const Text('Review scripts')),
+          ])
         else
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Allow scripts for this request'),
-            subtitle: const Text('Unsaved requests keep their own consent'),
             value: d.scriptsEnabled,
             onChanged: (v) {
               d.scriptsEnabled = v;
@@ -1206,7 +1407,7 @@ class RequestEditorView extends GetView<RequestEditorController> {
           onChanged: (s) => c.setScript(ScriptListen.test, s),
         ),
         analysis(c.testScript.text),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         const DfAdvancedSection(title: 'Supported script API', children: [Text(supportedScriptHelp)]),
         const DfSectionHeader('Assertions (no JavaScript)', padding: EdgeInsets.fromLTRB(0, 16, 0, 6)),
         for (final a in d.assertions) _AssertionRow(key: ValueKey('as-${a.id}'), def: a, onChanged: c.changed, onDelete: () {
@@ -1250,7 +1451,6 @@ class RequestEditorView extends GetView<RequestEditorController> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Follow redirects'),
-          subtitle: const Text('Credentials are removed on a redirect to another origin; HTTPS → HTTP is never followed'),
           value: s.followRedirects,
           onChanged: (v) {
             s.followRedirects = v;
@@ -1274,7 +1474,7 @@ class RequestEditorView extends GetView<RequestEditorController> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Cookie jar (in memory)'),
-          subtitle: const Text('Send cookies received earlier, per environment, until the app closes. Off by default.'),
+          subtitle: const Text('Per environment, until the app closes'),
           value: ws.cookiesEnabled.value,
           onChanged: (v) async {
             await ws.cookiesEnabled.save(v);
@@ -1294,15 +1494,13 @@ class RequestEditorView extends GetView<RequestEditorController> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Record history'),
-          subtitle: const Text('Redacted metadata only (no bodies), last 200 requests / 30 days'),
+          subtitle: const Text('Redacted, without bodies: last 200 requests, 30 days'),
           value: ws.historyEnabled.value,
           onChanged: (v) async {
             await ws.historyEnabled.save(v);
             c.rev.value++;
           },
         ),
-        const SizedBox(height: 8),
-        const DfBanner('TLS certificates are always validated. There is no proxy or insecure mode. Requests use this phone\'s network, including an active DevFriend network simulation only if you included DevFriend in its scope.', tone: DfTone.info),
       ],
     );
   }
@@ -1333,8 +1531,8 @@ class _MethodButton extends StatelessWidget {
         const PopupMenuItem(value: '__custom', child: Text('Custom…')),
       ],
       child: Container(
-        constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        constraints: const BoxConstraints(minHeight: 42, minWidth: 48),
+        padding: const EdgeInsets.only(left: 6),
         decoration: BoxDecoration(border: Border.all(color: context.df.border), borderRadius: BorderRadius.circular(DfTokens.rMedium)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [MethodBadge(method), const Icon(Icons.arrow_drop_down_rounded)]),
       ),
@@ -1374,8 +1572,8 @@ class _AssertionRow extends StatelessWidget {
     final needsExpected = !const {AssertionType.headerExists, AssertionType.jsonPathExists}.contains(d.type);
     final targetLabel = d.type.name.startsWith('header') ? 'Header name' : r'JSON path (e.g. $.data[0].id)';
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(4, 4, 8, 8),
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.fromLTRB(0, 0, 4, 6),
       decoration: BoxDecoration(border: Border.all(color: context.df.border), borderRadius: BorderRadius.circular(DfTokens.rMedium)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1400,7 +1598,7 @@ class _AssertionRow extends StatelessWidget {
                   },
                 ),
               ),
-              IconButton(tooltip: 'Delete assertion', icon: const Icon(Icons.delete_outline_rounded), onPressed: onDelete),
+              DfRowIcon(Icons.delete_outline_rounded, tooltip: 'Delete assertion', color: context.df.error, onPressed: onDelete),
             ],
           ),
           if (needsTarget)
@@ -1439,7 +1637,6 @@ class _AssertionRow extends StatelessWidget {
                 onChanged();
               }),
             ),
-          Padding(padding: const EdgeInsets.only(left: 12, top: 4), child: Text(assertionName(d), style: context.tt.bodySmall)),
         ],
       ),
     );

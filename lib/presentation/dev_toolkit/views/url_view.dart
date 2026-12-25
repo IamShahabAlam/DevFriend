@@ -101,7 +101,6 @@ class UrlToolView extends GetView<UrlToolController> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const KitIntro(icon: Icons.link_rounded, text: 'Percent-encode (RFC 3986) a single component such as a query value, or a full URL while keeping its structure.'),
           DfCard(
             child: Obx(() => Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

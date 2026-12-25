@@ -47,6 +47,9 @@ class AppTheme {
 
     final base = ThemeData(useMaterial3: true, colorScheme: scheme, fontFamily: DfTokens.fontFamily, brightness: b);
     final text = base.textTheme.apply(bodyColor: c.text, displayColor: c.text);
+    // A theme text style replaces the default one, so it must name the font (otherwise labels use the system font).
+    const buttonText = TextStyle(fontFamily: DfTokens.fontFamily, fontWeight: FontWeight.w600, fontSize: 14);
+    const buttonPadding = EdgeInsets.symmetric(horizontal: 14);
     final rounded = RoundedRectangleBorder(borderRadius: BorderRadius.circular(DfTokens.rMedium));
 
     return base.copyWith(
@@ -77,26 +80,27 @@ class AppTheme {
       ),
       dividerTheme: DividerThemeData(color: c.border, thickness: 1, space: 1),
       filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(minimumSize: const Size(64, DfTokens.minTouch), shape: rounded, textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+        style: FilledButton.styleFrom(minimumSize: const Size(56, DfTokens.control), padding: buttonPadding, shape: rounded, textStyle: buttonText),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size(64, DfTokens.minTouch),
+          minimumSize: const Size(56, DfTokens.control),
+          padding: buttonPadding,
           shape: rounded,
           foregroundColor: c.text,
           side: BorderSide(color: c.border),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+          textStyle: buttonText,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(minimumSize: const Size(48, 40), shape: rounded, textStyle: const TextStyle(fontWeight: FontWeight.w600)),
+        style: TextButton.styleFrom(minimumSize: const Size(48, 36), padding: const EdgeInsets.symmetric(horizontal: 10), shape: rounded, textStyle: buttonText),
       ),
       iconButtonTheme: IconButtonThemeData(style: IconButton.styleFrom(minimumSize: const Size(DfTokens.minTouch, DfTokens.minTouch))),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: c.surface,
         isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         hintStyle: TextStyle(color: c.textMuted),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(DfTokens.rMedium), borderSide: BorderSide(color: c.border)),
         enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(DfTokens.rMedium), borderSide: BorderSide(color: c.border)),
@@ -108,7 +112,8 @@ class AppTheme {
         selectedColor: c.infoBg,
         side: BorderSide(color: c.border),
         shape: rounded,
-        labelStyle: TextStyle(color: c.text, fontWeight: FontWeight.w500),
+        labelStyle: TextStyle(fontFamily: DfTokens.fontFamily, fontSize: 13, color: c.text, fontWeight: FontWeight.w500),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         showCheckmark: false,
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
@@ -119,15 +124,17 @@ class AppTheme {
           foregroundColor: c.textMuted,
           side: BorderSide(color: c.border),
           shape: rounded,
+          textStyle: buttonText,
+          visualDensity: VisualDensity.compact,
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: c.surface,
         indicatorColor: c.infoBg,
         surfaceTintColor: Colors.transparent,
-        height: 68,
+        height: 60,
         labelTextStyle: WidgetStateProperty.resolveWith(
-          (s) => TextStyle(fontSize: 12, fontWeight: s.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w500, color: s.contains(WidgetState.selected) ? primary : c.textMuted),
+          (s) => TextStyle(fontFamily: DfTokens.fontFamily, fontSize: 12, fontWeight: s.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w500, color: s.contains(WidgetState.selected) ? primary : c.textMuted),
         ),
         iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? primary : c.textMuted)),
       ),
@@ -139,7 +146,7 @@ class AppTheme {
       ),
       dialogTheme: DialogThemeData(backgroundColor: c.surface, surfaceTintColor: Colors.transparent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(DfTokens.rLarge))),
       snackBarTheme: SnackBarThemeData(behavior: SnackBarBehavior.floating, shape: rounded),
-      listTileTheme: ListTileThemeData(iconColor: c.textMuted, minVerticalPadding: 10, shape: rounded),
+      listTileTheme: ListTileThemeData(iconColor: c.textMuted, minVerticalPadding: 6, minTileHeight: DfTokens.minTouch, titleTextStyle: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500, color: c.text), subtitleTextStyle: text.bodySmall?.copyWith(color: c.textMuted), shape: rounded),
       switchTheme: SwitchThemeData(trackOutlineColor: WidgetStateProperty.all(Colors.transparent)),
       sliderTheme: const SliderThemeData(showValueIndicator: ShowValueIndicator.onDrag),
       tabBarTheme: TabBarThemeData(labelColor: primary, unselectedLabelColor: c.textMuted, indicatorColor: primary, dividerColor: c.border, tabAlignment: TabAlignment.start),

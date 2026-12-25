@@ -253,7 +253,7 @@ class _NetworkExtras extends GetView<DeviceDetailController> {
                 const SizedBox(height: 8),
                 if (r != null) DeviceFieldTile(r),
                 if (ip.error.value != null) ...[DfBanner(ip.error.value!, tone: DfTone.error), const SizedBox(height: 8)],
-                Wrap(spacing: 8, runSpacing: 8, children: [
+                Wrap(spacing: 8, runSpacing: 0, children: [
                   FilledButton.tonalIcon(
                     onPressed: ip.busy.value
                         ? null

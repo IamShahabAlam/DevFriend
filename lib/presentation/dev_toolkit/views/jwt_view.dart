@@ -74,7 +74,6 @@ class JwtView extends GetView<JwtController> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const KitIntro(icon: Icons.key_rounded, text: 'Decode a JSON Web Token to read its header and claims.'),
           const DfBanner('Decode only. The signature is not verified, so a decoded token proves nothing about who issued it and does not authorize access.', tone: DfTone.warning, title: 'Not a verification'),
           const SizedBox(height: 12),
           DfCard(

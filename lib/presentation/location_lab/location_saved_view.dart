@@ -281,7 +281,7 @@ class LocationSavedView extends GetView<LocationSavedController> {
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Wrap(spacing: 8, runSpacing: 8, children: [
+            Wrap(spacing: 8, runSpacing: 0, children: [
               FilledButton.tonalIcon(onPressed: c.importing.value ? null : () => _import(context), icon: const Icon(Icons.file_upload_outlined), label: const Text('Import GPX / KML')),
               OutlinedButton.icon(
                 onPressed: c.recState.value == RecordState.idle ? c.startRecording : null,
@@ -312,7 +312,7 @@ class LocationSavedView extends GetView<LocationSavedController> {
             else ...[
               DfListGroup(children: [for (final p in repo.places) _placeTile(context, p)]),
               const SizedBox(height: 8),
-              Wrap(spacing: 8, runSpacing: 8, children: [
+              Wrap(spacing: 8, runSpacing: 0, children: [
                 OutlinedButton.icon(onPressed: () => c.exportPlaces(kml: false), icon: const Icon(Icons.ios_share_rounded, size: 18), label: const Text('Export places GPX')),
                 OutlinedButton.icon(onPressed: () => c.exportPlaces(kml: true), icon: const Icon(Icons.ios_share_rounded, size: 18), label: const Text('Export places KML')),
               ]),
@@ -377,7 +377,7 @@ class LocationSavedView extends GetView<LocationSavedController> {
               Text('${c.recPoints.length} positions · ${formatDistance(c.recDistance.value)}', style: context.tt.bodyMedium),
               Text('Foreground only: keep DevFriend open while recording. Only recorded while this is active.', style: context.tt.bodySmall),
               const SizedBox(height: 8),
-              Wrap(spacing: 8, runSpacing: 8, children: [
+              Wrap(spacing: 8, runSpacing: 0, children: [
                 if (c.recState.value == RecordState.recording)
                   FilledButton.icon(onPressed: c.stopRecording, icon: const Icon(Icons.stop_rounded), label: const Text('Stop recording')),
                 if (c.recState.value == RecordState.review) ...[

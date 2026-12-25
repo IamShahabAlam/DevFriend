@@ -74,7 +74,6 @@ class ToolkitCatalogView extends GetView<ToolkitCatalogController> {
     final usage = ToolUsageStore.to;
     return DfPage(
       title: 'Dev Toolkit',
-      subtitle: 'Dev Toolkit · ${GetPlatform.isIOS ? 'iOS' : 'Android'}',
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

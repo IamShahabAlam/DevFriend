@@ -18,12 +18,14 @@ import '../../../data/repositories/api_lab/api_workspace.dart';
 import '../../../data/providers/api_lab/cookie_jar.dart';
 import '../../../domain/api_lab/assertions.dart';
 import '../../../domain/api_lab/http_types.dart';
+import '../../../domain/api_lab/json_tokens.dart';
 import '../../../domain/api_lab/request_builder.dart' show redactUrl;
 import '../../../domain/api_lab/script_pipeline.dart';
 import '../../../domain/api_lab/scripting/script_api.dart';
 import '../../../data/services/api_lab/api_lab_service.dart';
 import 'api_widgets.dart';
 import 'json_tree.dart';
+import 'variable_fields.dart';
 
 enum BodyView { pretty, raw, tree }
 
@@ -124,10 +126,11 @@ class ResponsePanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _summary(context, c),
-        const SizedBox(height: 12),
+        const SizedBox(height: 4),
         DfChoiceChips<String>(values: tabs, selected: selected, label: (t) => t, onSelected: (t) => c.setTab(t.split(' ').first)),
-        const SizedBox(height: 12),
+        const SizedBox(height: 4),
         DfCard(
+          padding: const EdgeInsets.all(10),
           child: switch (c.tab) {
             'Headers' => _headers(context, c),
             'Cookies' => _cookiesTab(context),
@@ -162,10 +165,12 @@ class ResponsePanel extends StatelessWidget {
         children: [
           Wrap(
             spacing: 8,
-            runSpacing: 8,
+            runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               DfStatusChip(label, tone: tone, icon: r.errorKind != null ? Icons.error_outline_rounded : Icons.check_rounded),
+              Text('${r.elapsed.inMilliseconds} ms', style: context.tt.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+              Text(Format.bytes(r.bodyBytes), style: context.tt.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
               if (r.contentType != null) Text(r.contentType!.split(';').first, style: context.tt.bodySmall),
             ],
           ),
@@ -176,18 +181,9 @@ class ResponsePanel extends StatelessWidget {
               tone: r.errorKind == TransportErrorKind.cancelled ? DfTone.warning : DfTone.error,
             ),
           ],
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(child: DfStatTile(label: 'Time', value: '${r.elapsed.inMilliseconds}', unit: 'ms')),
-              const SizedBox(width: 8),
-              Expanded(child: DfStatTile(label: 'Size', value: Format.bytes(r.bodyBytes))),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text('${r.method} · ${redactUrl(r.finalUrl)}', style: context.tt.bodySmall, maxLines: 3, overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 4),
+          Text('${r.method} · ${redactUrl(r.finalUrl)}', style: context.tt.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
           if (r.isHttp) ...[
-            const SizedBox(height: 8),
             DfOutputActions(
               onCopy: c.body.binary ? null : () => DfFeedback.copy(c.body.pretty ?? c.body.text, what: 'Response body'),
               onShare: () => _share(c),
@@ -282,7 +278,7 @@ class ResponsePanel extends StatelessWidget {
           label: (v) => switch (v) { BodyView.pretty => 'Pretty', BodyView.raw => 'Raw', BodyView.tree => 'Tree' },
           onSelected: c.setView,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         TextField(
           key: const ValueKey('api-response-search'),
           controller: c.search,
@@ -300,8 +296,8 @@ class ResponsePanel extends StatelessWidget {
         else
           Container(
             decoration: BoxDecoration(color: context.df.surfaceMuted, borderRadius: BorderRadius.circular(DfTokens.rMedium)),
-            padding: const EdgeInsets.all(12),
-            child: SelectableText.rich(_highlight(context, shown, q), key: const ValueKey('api-response-body')),
+            padding: const EdgeInsets.all(8),
+            child: SelectableText.rich(_highlight(context, shown, q, json: b.kind == 'json'), key: const ValueKey('api-response-body')),
           ),
         if (view != BodyView.tree && full.length > c.shownChars)
           Padding(
@@ -330,22 +326,37 @@ class ResponsePanel extends StatelessWidget {
     return n;
   }
 
-  TextSpan _highlight(BuildContext context, String text, String q) {
+  /// Body text with JSON syntax colours and marked search matches.
+  TextSpan _highlight(BuildContext context, String text, String q, {required bool json}) {
     final style = AppTheme.mono(context);
-    if (q.isEmpty) return TextSpan(text: text, style: style);
-    final lower = text.toLowerCase();
+    final matches = matchRanges(text, [q]);
+    if (!json) return highlightSpan(context, text, [q], style: style);
     final spans = <TextSpan>[];
-    var last = 0;
-    var i = lower.indexOf(q);
-    var n = 0;
-    while (i >= 0 && n < 2000) {
-      if (i > last) spans.add(TextSpan(text: text.substring(last, i)));
-      spans.add(TextSpan(text: text.substring(i, i + q.length), style: TextStyle(backgroundColor: context.df.warningBg, fontWeight: FontWeight.w700, color: context.df.text)));
-      last = i + q.length;
-      i = lower.indexOf(q, last);
-      n++;
+    final mark = matchStyle(context);
+    var m = 0;
+    // Adds text[a..b) in [color], split where a search match starts or ends.
+    void add(int a, int b, Color? color) {
+      while (a < b) {
+        while (m < matches.length && matches[m].$2 <= a) {
+          m++;
+        }
+        final hit = m < matches.length ? matches[m] : null;
+        final inside = hit != null && hit.$1 <= a;
+        final end = hit == null || hit.$1 >= b ? b : (inside ? (hit.$2 < b ? hit.$2 : b) : hit.$1);
+        spans.add(TextSpan(text: text.substring(a, end), style: inside ? mark : (color == null ? null : TextStyle(color: color))));
+        a = end;
+      }
     }
-    if (last < text.length) spans.add(TextSpan(text: text.substring(last)));
+
+    var last = 0;
+    for (final t in jsonTokens(text)) {
+      final color = jsonColor(context, t.kind);
+      if (color == null) continue;
+      if (t.start > last) add(last, t.start, null);
+      add(t.start, t.end, color);
+      last = t.end;
+    }
+    if (last < text.length) add(last, text.length, null);
     return TextSpan(style: style, children: spans);
   }
 
@@ -361,7 +372,6 @@ class ResponsePanel extends StatelessWidget {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Show sensitive values'),
-            subtitle: const Text('Set-Cookie and credential headers are masked'),
             value: c.revealHeaders,
             onChanged: c.setRevealHeaders,
           ),
@@ -403,8 +413,8 @@ class ResponsePanel extends StatelessWidget {
         const SizedBox(height: 4),
         DfBanner(
           jarOn
-              ? 'The in-memory cookie jar for this environment is on: matching cookies are sent with later requests until the app closes.'
-              : 'The cookie jar is off, so these cookies are not sent with later requests. Turn it on in the request Settings tab.',
+              ? 'Cookie jar on: matching cookies are sent with later requests.'
+              : 'Cookie jar off: these cookies are not sent later. Turn it on in the request Settings tab.',
           tone: DfTone.info,
           action: jarOn ? 'Clear cookie jar' : null,
           onAction: jarOn
@@ -428,8 +438,6 @@ class ResponsePanel extends StatelessWidget {
         children: [
           Text('No tests ran for this response.', style: context.tt.bodyMedium),
           if (res?.scriptsSkipped ?? false) const Padding(padding: EdgeInsets.only(top: 8), child: DfBanner('Scripts were skipped for this send.', tone: DfTone.warning)),
-          const SizedBox(height: 6),
-          Text('Add native assertions in the request Scripts tab.', style: context.tt.bodySmall),
         ],
       );
     }

@@ -359,7 +359,7 @@ class LocationHomeView extends GetView<LocationHomeController> {
           const SizedBox(height: 12),
           LayoutBuilder(builder: (context, cons) {
             final w = cons.maxWidth >= 300 ? (cons.maxWidth - 8) / 2 : cons.maxWidth;
-            return Wrap(spacing: 8, runSpacing: 8, children: [
+            return Wrap(spacing: 8, runSpacing: 0, children: [
               SizedBox(width: w, child: DfStatTile(label: 'Accuracy', value: c.accuracyM.value.toStringAsFixed(0), unit: 'm', onTap: c.openPicker)),
               SizedBox(width: w, child: DfStatTile(label: 'Interval', value: '${c.intervalSec.value}', unit: 'sec', onTap: running ? null : c.openPicker)),
             ]);
@@ -413,7 +413,7 @@ class LocationHomeView extends GetView<LocationHomeController> {
           else
             LayoutBuilder(builder: (context, cons) {
               final w = cons.maxWidth >= 300 ? (cons.maxWidth - 8) / 2 : cons.maxWidth;
-              return Wrap(spacing: 8, runSpacing: 8, children: [
+              return Wrap(spacing: 8, runSpacing: 0, children: [
                 SizedBox(width: w, child: DfStatTile(label: 'Distance', value: formatDistance(plan!.totalM), caption: c.prefs.routeSource.label)),
                 SizedBox(width: w, child: DfStatTile(label: 'Speed', value: s.speedKmh.toStringAsFixed(0), unit: 'km/h', caption: formatSimDuration(plan.duration(s.speedKmh)))),
               ]);

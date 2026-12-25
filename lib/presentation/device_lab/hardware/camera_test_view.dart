@@ -186,7 +186,7 @@ class CameraTestView extends GetView<CameraTestController> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const DfBanner('The preview stays on this device. A test photo is shown once and deleted when you discard it or leave this screen.'),
+            const DfBanner('Stays on this device. A test photo is deleted when you leave.'),
             const SizedBox(height: 12),
             if (st == CamState.idle) FilledButton.icon(onPressed: controller.start, icon: const Icon(Icons.photo_camera_outlined), label: const Text('Start camera preview')),
             if (st == CamState.starting) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
@@ -212,7 +212,7 @@ class CameraTestView extends GetView<CameraTestController> {
                 ),
               ),
               const SizedBox(height: 12),
-              Wrap(spacing: 8, runSpacing: 8, children: [
+              Wrap(spacing: 8, runSpacing: 0, children: [
                 FilledButton.icon(onPressed: controller.busy.value ? null : controller.capture, icon: const Icon(Icons.camera_rounded), label: const Text('Take test photo')),
                 OutlinedButton.icon(onPressed: controller.stop, icon: const Icon(Icons.stop_rounded), label: const Text('Stop camera')),
               ]),

@@ -134,7 +134,7 @@ class _WorkspaceCard extends StatelessWidget {
           const SizedBox(height: 14),
           Wrap(
             spacing: 12,
-            runSpacing: 8,
+            runSpacing: 0,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               FilledButton.icon(

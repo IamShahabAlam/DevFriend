@@ -204,7 +204,6 @@ class DiffView extends GetView<DiffController> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const KitIntro(icon: Icons.difference_rounded, text: 'Line-by-line comparison. Binary files are compared by SHA-256 hash, never as text.'),
           DfCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

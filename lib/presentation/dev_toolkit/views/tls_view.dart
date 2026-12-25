@@ -128,8 +128,7 @@ class TlsView extends GetView<TlsController> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const KitIntro(icon: Icons.verified_user_rounded, text: 'Run a real TLS handshake and show the certificate, its validity and whether this device trusts it.'),
-          const KitNetworkNotice(message: 'The check opens one TLS connection from this device to the host and port you enter. No data is sent after the handshake.'),
+          const KitNetworkNotice(message: 'Opens one TLS connection. No data is sent after the handshake.'),
           const SizedBox(height: 12),
           DfCard(
             child: Column(

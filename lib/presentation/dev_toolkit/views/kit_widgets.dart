@@ -23,12 +23,12 @@ class KitField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label, style: context.tt.titleSmall),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           child,
           if (help != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(help!, style: context.tt.bodySmall?.copyWith(color: context.df.textMuted))),
         ],
@@ -50,7 +50,7 @@ class KitChoice<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     return Wrap(
       spacing: 8,
-      runSpacing: 8,
+      runSpacing: 0,
       children: [
         for (final v in values)
           ChoiceChip(
@@ -59,7 +59,7 @@ class KitChoice<T> extends StatelessWidget {
             onSelected: (_) => onSelected(v),
             selectedColor: context.df.infoBg,
             side: BorderSide(color: v == selected ? context.cs.primary : context.df.border),
-            labelStyle: TextStyle(color: v == selected ? context.cs.primary : context.df.text, fontWeight: FontWeight.w600),
+            labelStyle: context.tt.labelLarge?.copyWith(color: v == selected ? context.cs.primary : context.df.text),
           ),
       ],
     );
@@ -107,7 +107,7 @@ class KitSwitch extends StatelessWidget {
   Widget build(BuildContext context) {
     return SwitchListTile(
       contentPadding: EdgeInsets.zero,
-      title: Text(title, style: context.tt.bodyLarge),
+      title: Text(title),
       subtitle: subtitle == null ? null : Text(subtitle!, style: context.tt.bodySmall),
       value: value,
       onChanged: onChanged,
@@ -130,27 +130,6 @@ class KitExampleButton extends StatelessWidget {
   }
 }
 
-/// Header row used at the top of each tool (icon + short description).
-class KitIntro extends StatelessWidget {
-  const KitIntro({super.key, required this.icon, required this.text});
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        children: [
-          DfIconBadge(icon, module: 'KIT'),
-          const SizedBox(width: 12),
-          Expanded(child: Text(text, style: context.tt.bodyMedium?.copyWith(color: context.df.textMuted))),
-        ],
-      ),
-    );
-  }
-}
-
 /// Placeholder before the first run ("Result appears here").
 class KitResultPlaceholder extends StatelessWidget {
   const KitResultPlaceholder({super.key, this.message = 'Enter your input and use the primary action.'});
@@ -158,7 +137,16 @@ class KitResultPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DfEmptyState(icon: Icons.code_rounded, title: 'Result appears here', message: message);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+      child: Column(
+        children: [
+          Text('Result appears here', textAlign: TextAlign.center, style: context.tt.titleSmall),
+          const SizedBox(height: 2),
+          Text(message, textAlign: TextAlign.center, style: context.tt.bodySmall?.copyWith(color: context.df.textMuted)),
+        ],
+      ),
+    );
   }
 }
 

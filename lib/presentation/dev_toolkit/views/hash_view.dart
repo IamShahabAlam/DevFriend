@@ -177,7 +177,6 @@ class HashView extends GetView<HashController> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const KitIntro(icon: Icons.tag_rounded, text: 'Compute a checksum of a file or text and compare it with an expected value.'),
           DfCard(
             child: Obx(() => Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

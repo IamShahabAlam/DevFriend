@@ -6,6 +6,17 @@ import 'package:get/get.dart';
 import '../../../app/config/app_theme.dart';
 import '../../../app/config/tokens.dart';
 import '../../../app/utils/custom_widgets/df_local.dart';
+import '../../../domain/api_lab/json_tokens.dart';
+
+/// Syntax colour of a JSON token, from the theme (light and dark).
+Color? jsonColor(BuildContext context, JsonTokenKind k) => switch (k) {
+      JsonTokenKind.key => context.df.info,
+      JsonTokenKind.string => context.df.success,
+      JsonTokenKind.number => context.df.warning,
+      JsonTokenKind.boolean => context.df.module('DEV').fg,
+      JsonTokenKind.nullValue => context.df.textMuted,
+      JsonTokenKind.punctuation => null,
+    };
 
 /// Collapsible JSON tree. Children are built only when a node is expanded, so large documents stay cheap.
 /// [filter] (lower-case) highlights keys/values containing it.
@@ -46,15 +57,15 @@ class _JsonNode extends StatelessWidget {
     final hit = filter.isNotEmpty &&
         (name.toLowerCase().contains(filter) || (!_container && '$value'.toLowerCase().contains(filter)));
     final valueColor = switch (value) {
-      String _ => df.success,
-      num _ => df.info,
-      bool _ => df.warning,
-      null => df.textMuted,
+      String _ => jsonColor(context, JsonTokenKind.string),
+      num _ => jsonColor(context, JsonTokenKind.number),
+      bool _ => jsonColor(context, JsonTokenKind.boolean),
+      null => jsonColor(context, JsonTokenKind.nullValue),
       _ => df.textMuted,
     };
     final label = Text.rich(
       TextSpan(children: [
-        TextSpan(text: name, style: AppTheme.mono(context).copyWith(fontWeight: FontWeight.w600)),
+        TextSpan(text: name, style: AppTheme.mono(context, color: jsonColor(context, JsonTokenKind.key))),
         TextSpan(text: ': ', style: AppTheme.mono(context)),
         TextSpan(text: _summary(), style: AppTheme.mono(context, color: valueColor)),
       ]),
@@ -62,7 +73,7 @@ class _JsonNode extends StatelessWidget {
     final row = Container(
       color: hit ? df.warningBg : null,
       padding: EdgeInsets.only(left: 12.0 * depth.clamp(0, 8)),
-      constraints: const BoxConstraints(minHeight: 40),
+      constraints: const BoxConstraints(minHeight: 32),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [

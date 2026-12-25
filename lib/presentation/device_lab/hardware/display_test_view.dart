@@ -82,8 +82,8 @@ class DisplayTestView extends GetView<DisplayTestController> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const DfBanner(
-              'Shows full-screen red, green, blue, white, black and gray. Look for pixels that stay dark, bright or a different colour. '
-              'Tap the screen for the next colour; use the Exit button (top right) or Back to stop at any time.',
+              'Look for pixels that stay dark, bright or a different colour. '
+              'Tap for the next colour; Exit or Back stops.',
             ),
             const SizedBox(height: 16),
             FilledButton.icon(onPressed: controller.start, icon: const Icon(Icons.play_arrow_rounded), label: const Text('Start color patterns')),

@@ -93,7 +93,6 @@ class UuidView extends GetView<UuidController> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const KitIntro(icon: Icons.fingerprint_rounded, text: 'Random UUID version 4 (RFC 4122) from the system\'s cryptographically secure random source.'),
           DfCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

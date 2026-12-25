@@ -99,7 +99,7 @@ class DfCodeBlock extends StatelessWidget {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(color: context.df.surfaceMuted, borderRadius: BorderRadius.circular(DfTokens.rMedium)),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -128,7 +128,7 @@ class DfKeyValue extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -173,7 +173,6 @@ class DfOutputActions extends StatelessWidget {
   Widget build(BuildContext context) {
     return Wrap(
       spacing: 8,
-      runSpacing: 8,
       children: [
         if (onCopy != null) OutlinedButton.icon(onPressed: onCopy, icon: const Icon(Icons.copy_rounded, size: 18), label: const Text('Copy')),
         if (onShare != null) OutlinedButton.icon(onPressed: onShare, icon: const Icon(Icons.ios_share_rounded, size: 18), label: const Text('Share')),
@@ -208,6 +207,7 @@ class DfTextArea extends StatelessWidget {
             if (label != null) Expanded(child: Text(label!, style: context.tt.titleSmall)) else const Spacer(),
             IconButton(
               tooltip: 'Paste',
+              visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.content_paste_rounded, size: 20),
               onPressed: () async {
                 final d = await Clipboard.getData(Clipboard.kTextPlain);
@@ -219,6 +219,7 @@ class DfTextArea extends StatelessWidget {
             ),
             IconButton(
               tooltip: 'Clear',
+              visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.clear_rounded, size: 20),
               onPressed: () {
                 controller.clear();
@@ -233,6 +234,11 @@ class DfTextArea extends StatelessWidget {
           maxLines: maxLines,
           onChanged: onChanged,
           keyboardType: keyboardType ?? TextInputType.multiline,
+          // Code and data must stay exactly as typed: no autocorrect and no curly quotes.
+          autocorrect: !mono,
+          enableSuggestions: !mono,
+          smartQuotesType: mono ? SmartQuotesType.disabled : null,
+          smartDashesType: mono ? SmartDashesType.disabled : null,
           style: mono ? AppTheme.mono(context) : null,
           decoration: InputDecoration(hintText: hint, errorText: errorText, errorMaxLines: 3),
         ),

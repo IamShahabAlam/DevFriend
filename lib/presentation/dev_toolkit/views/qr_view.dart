@@ -179,7 +179,6 @@ class QrView extends GetView<QrController> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const KitIntro(icon: Icons.qr_code_2_rounded, text: 'Generate a QR code for text or a link, or scan one. Scanned links are never opened automatically.'),
           Obx(() => KitChoice<bool>(values: const [false, true], selected: c.scanMode.value, label: (v) => v ? 'Scan' : 'Generate', onSelected: c.setScanMode)),
           const SizedBox(height: 12),
           Obx(() => c.scanMode.value ? _scan(context) : _generate(context)),
@@ -260,7 +259,7 @@ class QrView extends GetView<QrController> {
               if (c.cameraOn.value)
                 KitCameraScanner(formats: const [BarcodeFormat.qrCode], onDetected: c.onDetected, onClose: () => c.cameraOn.value = false)
               else
-                Wrap(spacing: 8, runSpacing: 8, children: [
+                Wrap(spacing: 8, runSpacing: 0, children: [
                   FilledButton.tonalIcon(onPressed: c.startCamera, icon: const Icon(Icons.photo_camera_rounded), label: const Text('Scan with camera')),
                   OutlinedButton.icon(onPressed: c.scanning.value ? null : c.scanImage, icon: const Icon(Icons.image_rounded), label: const Text('Scan an image')),
                 ]),

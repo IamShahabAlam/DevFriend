@@ -192,7 +192,7 @@ class MicTestView extends GetView<MicTestController> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DfBanner('Records up to ${MicTestController.maxDuration.inSeconds} seconds into a temporary file on this device, plays it back, and deletes it when you discard it or leave.'),
+            DfBanner('Records up to ${MicTestController.maxDuration.inSeconds} seconds on this device; the recording is deleted when you leave.'),
             const SizedBox(height: 12),
             if (st == MicState.denied)
               PermissionDeniedCard(what: 'Microphone', onRetry: controller.startRecording)
@@ -220,7 +220,7 @@ class MicTestView extends GetView<MicTestController> {
                 ),
               ),
               const SizedBox(height: 12),
-              Wrap(spacing: 8, runSpacing: 8, children: [
+              Wrap(spacing: 8, runSpacing: 0, children: [
                 if (st != MicState.recording)
                   FilledButton.icon(onPressed: controller.startRecording, icon: const Icon(Icons.fiber_manual_record_rounded), label: Text(st == MicState.recorded ? 'Record again' : 'Start recording')),
                 if (st == MicState.recording) FilledButton.icon(onPressed: controller.stopRecording, icon: const Icon(Icons.stop_rounded), label: const Text('Stop recording')),

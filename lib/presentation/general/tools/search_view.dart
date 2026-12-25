@@ -157,7 +157,7 @@ class _Suggestions extends StatelessWidget {
         children: [
           if (showTitle) Text('Try searching for', style: context.tt.titleSmall),
           const SizedBox(height: 10),
-          Wrap(spacing: 8, runSpacing: 8, children: [for (final s in ToolRegistry.searchSuggestions) ActionChip(label: Text(s), onPressed: () => onPick(s))]),
+          Wrap(spacing: 8, runSpacing: 0, children: [for (final s in ToolRegistry.searchSuggestions) ActionChip(label: Text(s), onPressed: () => onPick(s))]),
         ],
       ),
     );

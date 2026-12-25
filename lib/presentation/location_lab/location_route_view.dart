@@ -13,6 +13,7 @@ import '../../app/config/app_theme.dart';
 import '../../app/config/tokens.dart';
 import '../../app/utils/custom_widgets/df_components.dart';
 import '../../app/utils/custom_widgets/df_io.dart';
+import '../../app/utils/custom_widgets/df_local.dart';
 import '../../app/utils/custom_widgets/df_page.dart';
 import '../../data/repositories/location_lab/location_models.dart';
 import '../../data/repositories/location_lab/location_prefs.dart';
@@ -511,7 +512,7 @@ class LocationRouteView extends GetView<LocationRouteController> {
             ),
           ],
           const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
+          Wrap(spacing: 8, runSpacing: 0, children: [
             OutlinedButton.icon(
               onPressed: st == MockState.feedPaused
                   ? null
@@ -526,7 +527,7 @@ class LocationRouteView extends GetView<LocationRouteController> {
             if (!timed) OutlinedButton.icon(onPressed: c.rerouteVia, icon: const Icon(Icons.alt_route_rounded, size: 18), label: const Text('Reroute via waypoint')),
           ]),
           const SizedBox(height: 6),
-          Text('A location jump publishes one fix at the chosen point, then playback continues on the route.', style: context.tt.bodySmall),
+          Text('Playback continues on the route after a jump.', style: context.tt.bodySmall),
         ],
       ),
     );
@@ -587,7 +588,7 @@ class LocationRouteView extends GetView<LocationRouteController> {
             for (var i = 0; i < pts.length; i++) _pointRow(context, i, pts[i], live),
           const SizedBox(height: 8),
           if (!live)
-            Wrap(spacing: 8, runSpacing: 8, children: [
+            Wrap(spacing: 8, runSpacing: 0, children: [
               FilledButton.tonalIcon(onPressed: c.addViaPicker, icon: const Icon(Icons.add_location_alt_outlined), label: Text(pts.isEmpty ? 'Add start' : 'Add point')),
               OutlinedButton.icon(onPressed: () => _textEntry(context), icon: const Icon(Icons.notes_rounded), label: const Text('Add from text')),
             ]),
@@ -666,29 +667,28 @@ class LocationRouteView extends GetView<LocationRouteController> {
   }
 
   Future<void> _textEntry(BuildContext context) async {
-    final ctl = TextEditingController();
-    final err = RxnString();
     await showDialog<void>(
       context: context,
-      builder: (ctx) => Obx(
-        () => AlertDialog(
+      builder: (ctx) => DfLocal<PointsTextController>(
+        create: PointsTextController.new,
+        builder: (c) => AlertDialog(
           title: const Text('Add points from text'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               const Text('One point per line: latitude, longitude[, stop seconds]'),
               const SizedBox(height: 8),
-              TextField(controller: ctl, minLines: 4, maxLines: 10, style: AppTheme.mono(ctx), decoration: InputDecoration(hintText: '51.5007, -0.1246\n51.5033, -0.1196, 30', errorText: err.value, errorMaxLines: 3)),
+              TextField(controller: c.text, minLines: 4, maxLines: 10, style: AppTheme.mono(ctx), decoration: InputDecoration(hintText: '51.5007, -0.1246\n51.5033, -0.1196, 30', errorText: c.error, errorMaxLines: 3)),
             ]),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
             FilledButton(
               onPressed: () {
-                final e = controller.addFromText(ctl.text);
+                final e = controller.addFromText(c.text.text);
                 if (e == null) {
                   Navigator.pop(ctx);
                 } else {
-                  err.value = e;
+                  c.showError(e);
                 }
               },
               child: const Text('Add'),
@@ -821,3 +821,20 @@ class LocationRouteView extends GetView<LocationRouteController> {
   }
 }
 
+
+/// Local state of the "Add points from text" dialog; disposed only after its closing animation.
+class PointsTextController extends GetxController {
+  final text = TextEditingController();
+  String? error;
+
+  void showError(String message) {
+    error = message;
+    update();
+  }
+
+  @override
+  void onClose() {
+    text.dispose();
+    super.onClose();
+  }
+}

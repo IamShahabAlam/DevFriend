@@ -135,7 +135,6 @@ class TimeView extends GetView<TimeController> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const KitIntro(icon: Icons.schedule_rounded, text: 'Convert Unix timestamps and ISO 8601 dates between UTC, this device and any IANA time zone.'),
           DfCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

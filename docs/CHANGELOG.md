@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### API Lab: environments, variables and rollback
+- **Environments.** New search over names, keys and values. An environment opens in place with its variables, and create, rename, duplicate, delete and discard work from the same section. The first environment you create becomes active.
+- **Variables in requests.** Typing `{{` suggests the variables you can use. Unresolved variables are listed under the URL, each with ways to fix it: similar names, an environment that defines it, or creating it.
+- **Postman environments** accept variables that exist only on this phone. They are used in requests but never uploaded.
+- **Roll back local changes.** Changes to anything synced from Postman can be reviewed and discarded, one item at a time or all at once, from Needs attention and the request editor. Rollback returns to the last synced version and never writes to Postman. If Postman has a newer version, the next sync brings it in.
+- **Search** covers request paths and shows them with the match highlighted. History is searchable too.
+- **Responses** have JSON syntax colours in light and dark.
+- **Fixes.** Variable names with a stray space now resolve. "Use Postman version" keeps secret auth values. Deleting a secret variable also deletes its stored value.
+
+### App-wide layout
+- Fields, buttons, cards and lists are more compact, with fewer explanatory texts. Privacy, safety and capability notices are kept.
+- On wide screens the bottom actions line up with the content.
+- Text dialogs no longer break while closing (API Lab, Location Lab and UI Inspector).
+
 ### Release identity
 - The app id is now `com.devcatstudios.devfriend` on Android (application id, namespace and Kotlin packages) and iOS (bundle id). The JNI class path, R8 keep rule and OAuth redirect scheme follow it. Builds with the old `com.example.devfriend` id are a separate app and keep their own data.
 - Android release builds are signed from `android/key.properties` (template: `android/key.properties.example`). Without it they fall back to the debug key and Gradle prints a warning.

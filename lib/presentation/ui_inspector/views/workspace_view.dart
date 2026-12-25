@@ -660,7 +660,7 @@ class _PickerPanel extends StatelessWidget {
           ),
         ]),
         _Nudge(c: c, what: 'sample'),
-        Wrap(spacing: 8, runSpacing: 8, children: [
+        Wrap(spacing: 8, runSpacing: 0, children: [
           if (c.returnColor) FilledButton.icon(onPressed: () => Get.back(result: col.hex), icon: const Icon(Icons.check_rounded), label: const Text('Use this colour')),
           OutlinedButton.icon(onPressed: () => saveColorToPalette(context, col.opaque), icon: const Icon(Icons.bookmark_add_outlined, size: 18), label: const Text('Save to palette')),
           if (!c.returnColor)
@@ -740,7 +740,7 @@ class _GridPanel extends StatelessWidget {
       ],
       if (tooDense) Text('Zoom in to see lines this dense.', style: context.tt.bodySmall?.copyWith(color: context.df.warning)),
       DfSliderField(label: 'Opacity', value: (p.gridOpacity.value * 100).clamp(5, 100).toDouble(), min: 5, max: 100, unit: '%', onChanged: (v) => c.savePref(() => p.gridOpacity.save(v / 100))),
-      Wrap(spacing: 8, runSpacing: 8, children: [
+      Wrap(spacing: 8, runSpacing: 0, children: [
         for (final col in _colors)
           ChoiceChip(
             label: Text(col.$2),
@@ -754,7 +754,7 @@ class _GridPanel extends StatelessWidget {
       SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Keep grid visible in other tools'), value: p.gridVisible.value, onChanged: (v) => c.savePref(() => p.gridVisible.save(v))),
       Text('Guides: ${c.guidesV.length} vertical, ${c.guidesH.length} horizontal. Drag a guide on the canvas to move it.', style: context.tt.bodySmall?.copyWith(color: context.df.textMuted)),
       const SizedBox(height: 6),
-      Wrap(spacing: 8, runSpacing: 8, children: [
+      Wrap(spacing: 8, runSpacing: 0, children: [
         OutlinedButton.icon(onPressed: () => c.addGuide(vertical: true), icon: const Icon(Icons.vertical_align_center_rounded, size: 18), label: const Text('Vertical guide')),
         OutlinedButton.icon(onPressed: () => c.addGuide(vertical: false), icon: const Icon(Icons.horizontal_rule_rounded, size: 18), label: const Text('Horizontal guide')),
         if (c.guidesV.isNotEmpty || c.guidesH.isNotEmpty) TextButton(onPressed: c.clearGuides, child: const Text('Clear guides')),
@@ -788,7 +788,7 @@ class _ReferencePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = c.refImage.value;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      Wrap(spacing: 8, runSpacing: 0, crossAxisAlignment: WrapCrossAlignment.center, children: [
         FilledButton.tonalIcon(onPressed: c.openReference, icon: const Icon(Icons.image_search_rounded), label: Text(r == null ? 'Choose reference image' : 'Change reference')),
         if (r != null) Text('${r.name} · ${r.dimensions}', style: context.tt.bodySmall),
       ]),

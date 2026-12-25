@@ -349,6 +349,20 @@ List<FieldChange> requestDiff(ApiRequest? before, ApiRequest after) {
   return out;
 }
 
+/// Changed fields between two versions of a folder or collection record, redacted for display.
+List<FieldChange> containerDiff({required String beforeName, required String afterName, required String beforeDescription, required String afterDescription, ApiAuth? beforeAuth, ApiAuth? afterAuth, required List<ApiEvent> beforeEvents, required List<ApiEvent> afterEvents}) {
+  final bs = _scripts(beforeEvents);
+  final as = _scripts(afterEvents);
+  String text(String s) => s.isEmpty ? '(none)' : _clip(s, 200);
+  return [
+    if (beforeName != afterName) FieldChange('Name', beforeName, afterName),
+    if (beforeDescription != afterDescription) FieldChange('Description', text(beforeDescription), text(afterDescription)),
+    if (jsonEncode(_authComparable(beforeAuth)) != jsonEncode(_authComparable(afterAuth))) FieldChange('Auth', _authText(beforeAuth), _authText(afterAuth)),
+    for (final (listen, label) in const [(ScriptListen.preRequest, 'Pre-request script'), (ScriptListen.test, 'Post-response script')])
+      if ((bs[listen] ?? '') != (as[listen] ?? '')) FieldChange(label, _scriptText(bs[listen] ?? ''), _scriptText(as[listen] ?? '')),
+  ];
+}
+
 /// One row of a three-way comparison (last verified copy, this phone, Postman now).
 class ThreeWayRow {
   const ThreeWayRow(this.field, this.base, this.local, this.remote);
@@ -719,6 +733,7 @@ class SyncSummary {
     v.localValue = o.localValue;
     v.localRef = o.localRef;
     v.localHint = o.localHint;
+    v.localCleared = o.localCleared;
     if (v.secret && !v.secretMissing) {
       v.secretRef = o.secretRef;
     } else if (o.secretRef != null) {
@@ -736,10 +751,11 @@ class SyncSummary {
   final kept = <VariableEntry>[];
   for (final o in unused) {
     if (o.hasLocalValue) {
-      kept.add(o
+      o
         ..valueKind = ValueKind.missing
-        ..value = ''
-        ..extra['removedInPostman'] = true);
+        ..value = '';
+      if (o.extra['localOnly'] != true) o.extra['removedInPostman'] = true;
+      kept.add(o);
     } else if (o.secretRef != null) {
       stale.add(o.secretRef!);
     }
@@ -802,7 +818,8 @@ class CollectionMerge {
   /// Last verified Postman copy per local request id (no secret values).
   final baselines = <String, Map<String, dynamic>>{};
 
-  /// Postman copy of requests in conflict, kept for the three-way comparison.
+  /// Postman copy of requests in conflict, kept for the three-way comparison. Includes secret auth values:
+  /// the repository moves them to secure storage before writing the record.
   final pendingRemote = <String, Map<String, dynamic>>{};
   final requestTally = SyncTally();
   final staleSecretRefs = <String>[];
@@ -1026,7 +1043,7 @@ CollectionMerge mergeCloudCollection({
       ..state = CloudState.conflict
       ..pendingRemoteHash = rh
       ..verifiedAt = now;
-    out.pendingRemote[lr.id] = (r.copy()..id = lr.id).toJson();
+    out.pendingRemote[lr.id] = (r.copy()..id = lr.id).toJson(includeSecrets: true);
     out.requests.add(lr);
     out.requestTally.skipped++;
     out.conflicts++;

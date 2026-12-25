@@ -3,13 +3,16 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 import '../../../routes/app_pages.dart';
+import '../../../app/utils/custom_functions/format.dart';
 import '../../../app/config/app_theme.dart';
 import '../../../app/config/tokens.dart';
 import '../../../app/utils/custom_widgets/df_components.dart';
 import '../../../app/utils/custom_widgets/df_local.dart';
+import '../../../app/utils/custom_widgets/df_prompt.dart';
 import '../../../data/repositories/api_lab/api_workspace.dart';
 import '../../../domain/api_lab/model.dart';
 import '../../../domain/api_lab/variables.dart';
+import 'variable_fields.dart';
 
 /// HTTP method label. The text always carries the meaning; colour only supports it.
 class MethodBadge extends StatelessWidget {
@@ -104,6 +107,8 @@ class KvRowsEditor extends StatelessWidget {
     this.keyLabel = 'Key',
     this.valueLabel = 'Value',
     this.lookup,
+    this.vars,
+    this.onCreateVariable,
     this.fixedKeys = false,
     this.allowFiles = false,
     this.onPickFile,
@@ -118,6 +123,10 @@ class KvRowsEditor extends StatelessWidget {
   final String keyLabel;
   final String valueLabel;
   final VarStatus? Function(String)? lookup;
+
+  /// Variables offered while typing `{{` in a key or value.
+  final ResolutionContext? vars;
+  final ValueChanged<String>? onCreateVariable;
 
   /// Path variables: keys come from the URL and cannot be added/removed here.
   final bool fixedKeys;
@@ -166,7 +175,7 @@ class KvRowsEditor extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (rows.isEmpty && emptyText != null)
-          Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(emptyText!, style: context.tt.bodySmall)),
+          Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text(emptyText!, style: context.tt.bodySmall)),
         for (var i = 0; i < rows.length; i++) _row(context, c, i, rows[i]),
         if (!fixedKeys)
           Wrap(
@@ -190,101 +199,113 @@ class KvRowsEditor extends StatelessWidget {
 
   Widget _row(BuildContext context, KvRowsEditorController c, int i, KvRow r) {
     final (k, v) = c.fieldsFor(r, lookup);
-    final secret = (isSecretKey?.call(r.key) ?? false) && !c.revealed.contains(r);
+    final sensitive = isSecretKey?.call(r.key) ?? false;
+    final secret = sensitive && !c.revealed.contains(r);
+    final mono = AppTheme.mono(context, size: 12.5);
+    void setKey(String s) {
+      final was = isSecretKey?.call(r.key) ?? false;
+      r.key = s;
+      onChanged();
+      if (was != (isSecretKey?.call(s) ?? false)) c.update();
+    }
+
+    void setValue(String s) {
+      r.value = s;
+      onChanged();
+    }
+
+    InputDecoration deco(String label, {Widget? suffix}) => InputDecoration(
+          hintText: label,
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          suffixIcon: suffix,
+          suffixIconConstraints: const BoxConstraints(maxWidth: 36, maxHeight: 40),
+        );
+    final keyField = TextField(
+      key: ValueKey('$idPrefix-key-$i'),
+      controller: k,
+      readOnly: fixedKeys,
+      style: mono,
+      autocorrect: false,
+      enableSuggestions: false,
+      decoration: deco(keyLabel),
+      onChanged: setKey,
+    );
+    final valueField = r.isFile
+        ? OutlinedButton.icon(
+            key: ValueKey('$idPrefix-file-$i'),
+            style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), alignment: Alignment.centerLeft),
+            onPressed: () async {
+              await onPickFile?.call(r);
+              _changed(c);
+            },
+            icon: const Icon(Icons.attach_file_rounded, size: 16),
+            label: Text(r.fileName ?? (r.src == null ? 'Choose file' : 'Choose again: ${r.src}'), maxLines: 1, overflow: TextOverflow.ellipsis),
+          )
+        : TextField(
+            key: ValueKey('$idPrefix-value-$i'),
+            controller: v,
+            obscureText: secret,
+            style: mono,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: deco(
+              valueLabel,
+              suffix: sensitive ? DfRowIcon(secret ? Icons.visibility_rounded : Icons.visibility_off_rounded, tooltip: secret ? 'Reveal value' : 'Hide value', onPressed: () => c.toggleReveal(r)) : null,
+            ),
+            onChanged: setValue,
+          );
+    final actions = [
+      if (allowFiles)
+        DfRowIcon(
+          r.isFile ? Icons.text_fields_rounded : Icons.attach_file_rounded,
+          tooltip: r.isFile ? 'Make text field' : 'Make file field',
+          onPressed: () {
+            r.type = r.isFile ? 'text' : 'file';
+            _changed(c);
+          },
+        ),
+      if (!fixedKeys) ...[
+        DfRowIcon(Icons.copy_rounded, key: ValueKey('$idPrefix-dup-$i'), tooltip: 'Duplicate row', onPressed: () {
+          rows.insert(i + 1, r.copy());
+          _changed(c);
+        }),
+        DfRowIcon(Icons.delete_outline_rounded, key: ValueKey('$idPrefix-delete-$i'), tooltip: 'Delete row', color: context.df.error, onPressed: () {
+          rows.removeAt(i);
+          _changed(c);
+        }),
+      ],
+    ];
+    final enabled = SizedBox(
+      width: 36,
+      height: 40,
+      child: Checkbox(
+        key: ValueKey('$idPrefix-enabled-$i'),
+        value: r.enabled,
+        semanticLabel: r.enabled ? 'Row enabled' : 'Row disabled',
+        onChanged: (x) {
+          r.enabled = x ?? true;
+          _changed(c);
+        },
+      ),
+    );
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 6),
       child: Opacity(
         opacity: r.enabled ? 1 : 0.6,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Checkbox(
-                  key: ValueKey('$idPrefix-enabled-$i'),
-                  value: r.enabled,
-                  semanticLabel: r.enabled ? 'Row enabled' : 'Row disabled',
-                  onChanged: (x) {
-                    r.enabled = x ?? true;
-                    _changed(c);
-                  },
-                ),
-                Expanded(
-                  child: TextField(
-                    key: ValueKey('$idPrefix-key-$i'),
-                    controller: k,
-                    readOnly: fixedKeys,
-                    style: AppTheme.mono(context),
-                    decoration: InputDecoration(labelText: keyLabel, isDense: true),
-                    onChanged: (s) {
-                      r.key = s;
-                      onChanged();
-                    },
-                  ),
-                ),
-                PopupMenuButton<String>(
-                  tooltip: 'Row actions',
-                  onSelected: (a) async {
-                    switch (a) {
-                      case 'dup':
-                        rows.insert(i + 1, r.copy());
-                      case 'del':
-                        rows.removeAt(i);
-                      case 'file':
-                        r.type = 'file';
-                      case 'text':
-                        r.type = 'text';
-                      case 'pick':
-                        await onPickFile?.call(r);
-                    }
-                    _changed(c);
-                  },
-                  itemBuilder: (_) => [
-                    if (!fixedKeys) const PopupMenuItem(value: 'dup', child: Text('Duplicate row')),
-                    if (allowFiles && !r.isFile) const PopupMenuItem(value: 'file', child: Text('Make file field')),
-                    if (allowFiles && r.isFile) const PopupMenuItem(value: 'text', child: Text('Make text field')),
-                    if (allowFiles && r.isFile) const PopupMenuItem(value: 'pick', child: Text('Choose file…')),
-                    if (!fixedKeys) const PopupMenuItem(value: 'del', child: Text('Delete row')),
-                  ],
-                ),
-              ],
+            LayoutBuilder(
+              builder: (context, box) => DfPair.fits(context, box.maxWidth, allowFiles ? 340 : 290)
+                  ? Row(children: [enabled, Expanded(flex: 4, child: keyField), const SizedBox(width: 4), Expanded(flex: 5, child: valueField), ...actions])
+                  : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Row(children: [enabled, Expanded(child: keyField), ...actions]),
+                      Padding(padding: const EdgeInsets.only(left: 36, top: 4), child: valueField),
+                    ]),
             ),
-            Padding(
-              padding: const EdgeInsets.only(left: 48, right: 8),
-              child: r.isFile
-                  ? Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      children: [
-                        Text(r.fileName ?? (r.src == null ? 'No file chosen' : 'Imported reference: ${r.src}'), style: context.tt.bodySmall),
-                        TextButton(onPressed: () async {
-                          await onPickFile?.call(r);
-                          _changed(c);
-                        }, child: const Text('Choose file')),
-                      ],
-                    )
-                  : TextField(
-                      key: ValueKey('$idPrefix-value-$i'),
-                      controller: v,
-                      obscureText: secret,
-                      style: AppTheme.mono(context),
-                      decoration: InputDecoration(
-                        labelText: valueLabel,
-                        isDense: true,
-                        suffixIcon: (isSecretKey?.call(r.key) ?? false)
-                            ? IconButton(
-                                tooltip: secret ? 'Reveal value' : 'Hide value',
-                                icon: Icon(secret ? Icons.visibility_rounded : Icons.visibility_off_rounded),
-                                onPressed: () => c.toggleReveal(r),
-                              )
-                            : null,
-                      ),
-                      onChanged: (s) {
-                        r.value = s;
-                        onChanged();
-                      },
-                    ),
-            ),
+            if (!fixedKeys) VarSuggestions(field: k, vars: vars, onChanged: setKey, onCreate: onCreateVariable),
+            if (!r.isFile) VarSuggestions(field: v, vars: vars, onChanged: setValue, onCreate: onCreateVariable),
           ],
         ),
       ),
@@ -386,7 +407,7 @@ Future<void> showEnvironmentPicker(BuildContext context) async {
                   children: [
                     const RadioListTile<String>(value: '', title: Text('No environment')),
                     for (final e in ws.environments)
-                      RadioListTile<String>(value: e.id, title: Text(e.name), subtitle: Text('${e.variables.length} variables')),
+                      RadioListTile<String>(value: e.id, title: Text(e.name), subtitle: Text(Format.count(e.variables.length, 'variable'))),
                   ],
                 ),
               ),
@@ -407,29 +428,8 @@ Future<void> showEnvironmentPicker(BuildContext context) async {
 }
 
 /// Single text input dialog. Returns null when cancelled.
-Future<String?> promptText(BuildContext context, {required String title, String initial = '', String label = 'Name', String confirm = 'Save'}) async {
-  final c = TextEditingController(text: initial);
-  final r = await showDialog<String>(
-    context: context,
-    builder: (d) => AlertDialog(
-      title: Text(title),
-      content: TextField(
-        key: const ValueKey('api-prompt-field'),
-        controller: c,
-        autofocus: true,
-        decoration: InputDecoration(labelText: label),
-        onSubmitted: (v) => Navigator.pop(d, v),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
-        FilledButton(key: const ValueKey('api-prompt-ok'), onPressed: () => Navigator.pop(d, c.text), child: Text(confirm)),
-      ],
-    ),
-  );
-  c.dispose();
-  final t = r?.trim();
-  return t == null || t.isEmpty ? null : t;
-}
+Future<String?> promptText(BuildContext context, {required String title, String initial = '', String label = 'Name', String confirm = 'Save', bool code = false, String? Function(String value)? validate}) =>
+    dfPrompt(context, title: title, initial: initial, label: label, confirm: confirm, code: code, validate: validate);
 
 /// Chooses a collection and optional folder. Returns (collectionId, folderId) or null.
 Future<(String, String?)?> pickContainer(BuildContext context, {String title = 'Save to', bool allowCreate = true, String? excludeFolderSubtree}) async {
