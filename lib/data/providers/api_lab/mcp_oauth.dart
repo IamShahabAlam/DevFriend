@@ -19,6 +19,7 @@ import '../../../domain/api_lab/model.dart';
 import 'mcp_client.dart';
 import 'oauth2.dart';
 import 'postman_client.dart';
+import 'tls_adapter.dart';
 
 enum McpAuthFailure { cancelled, denied, redirectRejected, unsupported, invalidResponse, expired, network }
 
@@ -111,7 +112,7 @@ String _b64url(List<int> bytes) => base64Url.encode(bytes).replaceAll('=', '');
 
 class McpOAuth {
   McpOAuth({required this.browser, Dio? dio, Random? random})
-      : _dio = dio ?? Dio(),
+      : _dio = dio ?? apiLabDio(),
         _random = random ?? Random.secure() {
     _dio.options
       ..followRedirects = false

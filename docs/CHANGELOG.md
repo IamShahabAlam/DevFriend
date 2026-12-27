@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### API Lab: TLS and environment search
+- **Host names with an underscore.** Requests to hosts such as `my_api.example.com` with a wildcard certificate failed with a TLS error, because Dart's TLS library refuses that combination. They now work on Android.
+- **TLS handshake errors.** Requests to servers that do not send their intermediate certificate, or whose root is only in Android's updatable store, failed with "Handshake error in client". On Android the system's own trust check now completes the chain. Expired, mismatched, self-signed and unknown-authority certificates are still refused.
+- **TLS error messages** say what is wrong with the certificate, in requests, OAuth 2.0 token requests and the Postman connection.
+- **Environment sheet.** A search field filters environments by name.
+
 ### API Lab: environments, variables and rollback
 - **Environments.** New search over names, keys and values. An environment opens in place with its variables, and create, rename, duplicate, delete and discard work from the same section. The first environment you create becomes active.
 - **Variables in requests.** Typing `{{` suggests the variables you can use. Unresolved variables are listed under the URL, each with ways to fix it: similar names, an environment that defines it, or creating it.

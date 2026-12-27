@@ -54,7 +54,7 @@ iOS has no public API for the following, so they show **Not supported** with the
   - Unsupported calls are detected before running and named in the result. Imported scripts stay disabled until the user enables them for the collection.
 - **Auth types not supported:** Digest, Hawk, AWS Signature, NTLM, Akamai EdgeGrid, OAuth 1.0. An imported request using one of them is flagged before sending; the auth is never dropped silently.
 - **Protocols (API-16, "Later"):** WebSocket, gRPC and GraphQL subscriptions are not supported. Plain GraphQL over HTTP works as a normal request.
-- **TLS validation is always on.** There is no option to accept invalid certificates (spec security rule).
+- **TLS validation is always on.** There is no option to accept invalid certificates (spec security rule). Certificates from an authority you installed on the phone yourself (company proxy, mkcert) are not trusted either, which is Android's default for apps. Host names with an underscore behind a wildcard certificate work in API Lab on Android; this is not verified on iOS.
 - **Postman connection (optional).**
   - Sync is one-way, from Postman to the phone. It imports collections, environments and workspace globals from the workspaces you select. Local edits are kept; a request changed on both sides is marked as a conflict, and a record deleted in Postman is marked, not deleted.
   - Writing back is limited to one request at a time (update or create), and only after you confirm the exact change. Folders, collections, environments, examples and deletions are never pushed. A failed or unconfirmed save is not retried automatically.

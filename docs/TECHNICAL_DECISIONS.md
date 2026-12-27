@@ -136,6 +136,14 @@ Architecture decision records (ADRs). Each one gives the context, the decision, 
 - **Verification.** The move was done by script (`git mv` plus import rewriting) with no code changes. `flutter analyze` was clean and all 765 tests passed before and after each step.
 - **Status.** Accepted.
 
+## ADR-16: Android's trust manager completes certificate chains for API Lab
+
+- **Context.** Dart on Android trusts only `/system/etc/security/cacerts`. It does not read the updatable root store of Android 14+ and does not fetch an intermediate certificate the server left out, so requests failed with `CERTIFICATE_VERIFY_FAILED: unable to get local issuer certificate` on servers that work in a browser.
+- **Decision.** `TlsTrustAdapter` is the transport of every API Lab client. Only when a handshake fails because the issuer is unknown, `TlsTrustBridge` reads the presented chain (the handshake is always aborted) and Android's trust manager validates it, if needed with issuers downloaded from the address in the certificate. The validated issuers are added for that origin only, in memory, for 30 minutes, and Dart connects again with full verification of chain, host name and dates.
+- **Underscores in host names.** Dart's TLS library (BoringSSL) never matches a wildcard certificate with a host name that has an underscore, unlike browsers and curl. Only for such hosts, after the same check by Android's trust manager, the certificate's DNS names are compared with the host by the usual rule (`*` stands for exactly one leftmost label). `badCertificateCallback` then accepts only the byte-identical certificate that was validated, for that host and port, within its validity dates.
+- **Consequences.** No other host has a certificate callback. The failed handshake happens before the request, so nothing is sent twice. Issuer downloads use plain HTTP, as CAs publish them, and are limited to public addresses, port 80, 64 KB and no redirects. iOS is unchanged: Dart verifies there with the Security framework.
+- **Status.** Accepted.
+
 ## Open items for the product owner
 
 1. Release signing: create the upload keystore and `android/key.properties`, and the Apple team and App ID. The identifier `com.devcatstudios.devfriend` is set on both platforms. Keys are never committed. See `RELEASE_CHECKLIST.md`.

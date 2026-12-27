@@ -388,43 +388,104 @@ Future<void> showEnvironmentPicker(BuildContext context) async {
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (c) {
-      final active = ws.activeEnvironmentId.value;
-      return SafeArea(
+    builder: (_) => DfLocal<_EnvironmentPickerController>(create: _EnvironmentPickerController.new, builder: (p) => _EnvironmentPicker(p)),
+  );
+}
+
+class _EnvironmentPickerController extends GetxController {
+  final search = TextEditingController();
+  final query = ''.obs;
+
+  void clear() {
+    search.clear();
+    query.value = '';
+  }
+
+  @override
+  void onClose() {
+    search.dispose();
+    super.onClose();
+  }
+}
+
+class _EnvironmentPicker extends StatelessWidget {
+  const _EnvironmentPicker(this.picker);
+  final _EnvironmentPickerController picker;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = ApiWorkspace.to;
+    final media = MediaQuery.of(context);
+    return Padding(
+      // Keeps the results above the keyboard.
+      padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+      child: SafeArea(
         child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.8),
-          child: ListView(
-            shrinkWrap: true,
+          constraints: BoxConstraints(maxHeight: media.size.height * 0.8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('Environment', style: c.tt.titleMedium)),
-              RadioGroup<String>(
-                groupValue: active,
-                onChanged: (v) async {
-                  await ws.setActiveEnvironment(v == '' ? null : v);
-                  if (c.mounted) Navigator.pop(c);
-                },
-                child: Column(
-                  children: [
-                    const RadioListTile<String>(value: '', title: Text('No environment')),
-                    for (final e in ws.environments)
-                      RadioListTile<String>(value: e.id, title: Text(e.name), subtitle: Text(Format.count(e.variables.length, 'variable'))),
-                  ],
+              Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('Environment', style: context.tt.titleMedium)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Obx(
+                  () => TextField(
+                    key: const ValueKey('api-env-picker-search'),
+                    controller: picker.search,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                      hintText: 'Search environments',
+                      suffixIcon: picker.query.value.isEmpty
+                          ? null
+                          : DfRowIcon(Icons.close_rounded, key: const ValueKey('api-env-picker-search-clear'), tooltip: 'Clear search', onPressed: picker.clear),
+                    ),
+                    onChanged: (v) => picker.query.value = v,
+                  ),
                 ),
               ),
-              ListTile(
-                leading: const Icon(Icons.edit_rounded),
-                title: const Text('Manage environments & globals'),
-                onTap: () {
-                  Navigator.pop(c);
-                  Get.toNamed<void>(PageNames.apiEnvironments);
-                },
+              Flexible(
+                child: Obx(() {
+                  ws.revision.value;
+                  final text = picker.query.value.trim();
+                  final q = text.toLowerCase();
+                  final found = [for (final e in ws.environments) if (e.name.toLowerCase().contains(q)) e];
+                  return RadioGroup<String>(
+                    groupValue: ws.activeEnvironmentId.value,
+                    onChanged: (v) async {
+                      await ws.setActiveEnvironment(v == '' ? null : v);
+                      if (context.mounted) Navigator.pop(context);
+                    },
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        if (q.isEmpty) const RadioListTile<String>(value: '', title: Text('No environment')),
+                        for (final e in found)
+                          RadioListTile<String>(key: ValueKey('api-env-pick-${e.id}'), value: e.id, title: Text(e.name), subtitle: Text(Format.count(e.variables.length, 'variable'))),
+                        if (found.isEmpty && q.isNotEmpty)
+                          DfEmptyState(icon: Icons.search_off_rounded, title: 'No matches', message: 'No environment name contains “$text”.', action: 'Clear search', onAction: picker.clear),
+                        ListTile(
+                          leading: const Icon(Icons.edit_rounded),
+                          title: const Text('Manage environments & globals'),
+                          onTap: () {
+                            Navigator.pop(context);
+                            Get.toNamed<void>(PageNames.apiEnvironments);
+                          },
+                        ),
+                      ],
+                    ),
+                  );
+                }),
               ),
             ],
           ),
         ),
-      );
-    },
-  );
+      ),
+    );
+  }
 }
 
 /// Single text input dialog. Returns null when cancelled.

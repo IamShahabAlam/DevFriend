@@ -306,6 +306,99 @@ void main() {
     });
   }
 
+  group('environment sheet of an open request', () {
+    Future<List<ApiEnvironment>> openSheet(WidgetTester tester) async {
+      final ws = ApiWorkspace.to;
+      await ws.ensureLoaded();
+      final envs = [
+        for (final n in ['Production EU', 'production us', 'Staging', 'Müller (QA)']) ApiEnvironment(name: n, variables: [VariableEntry(key: 'baseUrl', value: 'https://${n.hashCode}.example.test')]),
+      ];
+      for (final e in envs) {
+        await ws.saveEnvironment(e);
+      }
+      await ws.setActiveEnvironment(envs[2].id);
+      await _open(tester, PageNames.apiRequest);
+      await tester.enterText(_key('api-url'), '{{baseUrl}}/draft');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(_key('api-env-chip'));
+      await tester.tap(_key('api-env-chip'));
+      await tester.pumpAndSettle();
+      return envs;
+    }
+
+    Finder row(ApiEnvironment e) => _key('api-env-pick-${e.id}');
+    Future<void> search(WidgetTester tester, String q) async {
+      await tester.enterText(_key('api-env-picker-search'), q);
+      await tester.pump();
+    }
+
+    _phoneTest('filters by partial name in any case, explains no results and clears', (tester) async {
+      final envs = await openSheet(tester);
+      expect(find.text('No environment'), findsOneWidget);
+      expect(_key('api-env-picker-search-clear'), findsNothing);
+      for (final q in ['prod', 'PROD', 'duction', '  Production ']) {
+        await search(tester, q);
+        expect([for (final e in envs) row(e).evaluate().length], [1, 1, 0, 0], reason: q);
+      }
+      expect(find.text('No environment'), findsNothing);
+      await search(tester, 'production u');
+      expect([for (final e in envs) row(e).evaluate().length], [0, 1, 0, 0]);
+      await search(tester, 'MÜLLER (');
+      expect([for (final e in envs) row(e).evaluate().length], [0, 0, 0, 1]);
+      await search(tester, 'baseUrl');
+      expect(find.text('No matches'), findsOneWidget, reason: 'only names are searched');
+      expect(find.textContaining('“baseUrl”'), findsOneWidget);
+      await tester.tap(find.text('Clear search'));
+      await tester.pumpAndSettle();
+      expect([for (final e in envs) row(e).evaluate().length], [1, 1, 1, 1]);
+      await search(tester, 'stag');
+      await tester.tap(_key('api-env-picker-search-clear'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(_key('api-env-picker-search')).controller!.text, isEmpty);
+      expect([for (final e in envs) row(e).evaluate().length], [1, 1, 1, 1]);
+      expect(find.text('No environment'), findsOneWidget);
+      expect(ApiWorkspace.to.activeEnvironment!.id, envs[2].id, reason: 'searching never switches');
+    });
+
+    _phoneTest('a filtered environment can be chosen; the draft follows and the next search starts empty', (tester) async {
+      final envs = await openSheet(tester);
+      final c = Get.find<RequestEditorController>();
+      await search(tester, 'EU');
+      await tester.tap(row(envs[0]));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(_key('api-env-picker-search'), findsNothing);
+      expect(ApiWorkspace.to.activeEnvironment!.id, envs[0].id);
+      expect(c.url.text, '{{baseUrl}}/draft');
+      expect(c.plan.value!.preflight.resolvedUrl, '${envs[0].variables.single.value}/draft');
+      await tester.tap(_key('api-env-chip'));
+      await tester.pumpAndSettle();
+      expect([for (final e in envs) row(e).evaluate().length], [1, 1, 1, 1]);
+      expect(tester.widget<RadioGroup<String>>(find.byType(RadioGroup<String>)).groupValue, envs[0].id);
+      await tester.tap(find.text('No environment').last);
+      await tester.pumpAndSettle();
+      expect(ApiWorkspace.to.activeEnvironment, isNull);
+      expect(tester.takeException(), isNull);
+    });
+
+    _phoneTest('fits 320 px at 200% text with the keyboard open', size: const Size(320, 700), (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final envs = await openSheet(tester);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pumpAndSettle();
+      await search(tester, 'stag');
+      expect(row(envs[2]).hitTestable(), findsOneWidget);
+      await search(tester, 'zzz');
+      expect(find.text('No matches'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   _phoneTest('history can be searched by path and cleared back to the full list', (tester) async {
     final store = ApiHistoryStore.to;
     await store.ensureLoaded();

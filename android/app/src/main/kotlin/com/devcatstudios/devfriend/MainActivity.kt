@@ -1,6 +1,7 @@
 package com.devcatstudios.devfriend
 
 import com.devcatstudios.devfriend.bridge.AuthBrowserBridge
+import com.devcatstudios.devfriend.bridge.TlsTrustBridge
 import com.devcatstudios.devfriend.device.DeviceBridge
 import com.devcatstudios.devfriend.inspector.InspectorBridge
 import com.devcatstudios.devfriend.location.LocationBridge
@@ -21,5 +22,6 @@ class MainActivity : FlutterActivity() {
         flutterEngine.plugins.add(LocationBridge())
         flutterEngine.plugins.add(InspectorBridge())
         flutterEngine.plugins.add(AuthBrowserBridge())
+        flutterEngine.plugins.add(TlsTrustBridge())
     }
 }

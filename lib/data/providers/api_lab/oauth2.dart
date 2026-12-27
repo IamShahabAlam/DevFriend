@@ -13,6 +13,7 @@ import 'package:dio/dio.dart';
 
 import '../../../app/utils/custom_functions/logger.dart';
 import '../../../app/service/getx_service/secure_store.dart';
+import 'tls_adapter.dart';
 
 class OAuthException implements Exception {
   OAuthException(this.message, {this.error});
@@ -188,7 +189,7 @@ class Pkce {
 }
 
 class OAuth2Client {
-  OAuth2Client({Dio? dio}) : _dio = dio ?? Dio();
+  OAuth2Client({Dio? dio}) : _dio = dio ?? apiLabDio();
   final Dio _dio;
 
   static void _checkEndpoint(String url, String what) {
@@ -348,6 +349,8 @@ class OAuth2Client {
       );
     } on DioException catch (e) {
       if (e.type == DioExceptionType.cancel) throw OAuthException('Token request cancelled.', error: 'cancelled');
+      final inner = e.error;
+      if (inner is TlsException) throw OAuthException('Could not reach the token endpoint. ${describeTlsFailure(inner, e.requestOptions.uri.host)}');
       throw OAuthException('Could not reach the token endpoint (${e.type.name}).');
     }
     Map<String, dynamic>? json;

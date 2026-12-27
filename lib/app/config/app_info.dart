@@ -3,7 +3,7 @@ class AppInfo {
   AppInfo._();
   static const name = 'DevFriend';
   static const tagline = 'Your Everyday Development & Testing Companion';
-  static const version = '26.12.22';
+  static const version = '26.12.27';
   static const build = 1;
   static const backupFormatVersion = 1;
 }

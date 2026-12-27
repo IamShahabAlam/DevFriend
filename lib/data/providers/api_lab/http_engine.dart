@@ -7,7 +7,7 @@
 ///   the body, 303 turns everything except HEAD into GET, 307/308 keep method and body. A hop to another
 ///   origin strips Authorization, Proxy-Authorization and Cookie headers; an https→http downgrade is never
 ///   followed (the 3xx is returned with a warning).
-/// * TLS validation is the platform default. There is no certificate override anywhere.
+/// * TLS certificates are always verified (see [TlsTrustAdapter]). There is no certificate override anywhere.
 /// * Repeated request headers are combined into one field (`, `, or `; ` for Cookie): dart:io folds repeated
 ///   values the same way, which is equivalent per RFC 9110 §5.3. A warning lists the combined names.
 /// * The body is streamed: the first [DioHttpEngine.previewCap] bytes stay in memory; larger bodies are also
@@ -31,6 +31,7 @@ import '../../../app/utils/custom_functions/ids.dart';
 import '../../../domain/api_lab/http_types.dart';
 import '../../../domain/api_lab/model.dart' show isHttpToken;
 import 'cookie_jar.dart';
+import 'tls_adapter.dart';
 
 abstract class ApiHttpEngine {
   Future<ApiResponseData> send(PreparedRequest req, {CancelToken? cancel, TransferProgress? onProgress});
@@ -53,7 +54,7 @@ class DioHttpEngine implements ApiHttpEngine {
     Future<Directory> Function()? bodyDir,
     this.previewCap = 2 * 1024 * 1024,
     this.diskCap = 50 * 1024 * 1024,
-  }) : _dio = dio ?? Dio(),
+  }) : _dio = dio ?? apiLabDio(),
        cookies = cookies ?? CookieJars(),
        _bodyDir = bodyDir ?? _defaultBodyDir;
 
@@ -553,7 +554,7 @@ class DioHttpEngine implements ApiHttpEngine {
     }
     final err = e.error;
     if (err is TlsException) {
-      return _Stop(TransportErrorKind.tls, 'TLS handshake failed: ${err.message}.');
+      return _Stop(TransportErrorKind.tls, describeTlsFailure(err, e.requestOptions.uri.host));
     }
     if (err is SocketException) {
       final m = '${err.message} ${err.osError?.message ?? ''}'.toLowerCase();

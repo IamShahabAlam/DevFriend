@@ -15,6 +15,7 @@ import 'package:dio/dio.dart';
 
 import '../../../domain/api_lab/model.dart';
 import '../../../domain/api_lab/postman_cloud.dart';
+import 'tls_adapter.dart';
 
 enum PostmanErrorKind { unauthorized, forbidden, notFound, rateLimited, quotaExhausted, offline, timeout, server, badRequest, protocol, unavailable, cancelled }
 
@@ -205,13 +206,14 @@ PostmanApiException errorForDio(DioException e, {required bool write}) {
     DioExceptionType.connectionError => PostmanApiException(PostmanErrorKind.offline, 'The connection to Postman failed.', ambiguous: write),
     DioExceptionType.sendTimeout || DioExceptionType.receiveTimeout => PostmanApiException(PostmanErrorKind.timeout, 'Postman did not answer in time.', ambiguous: write),
     DioExceptionType.badCertificate => PostmanApiException(PostmanErrorKind.offline, 'Postman\'s TLS certificate could not be verified; nothing was sent.'),
+    _ when inner is HandshakeException => PostmanApiException(PostmanErrorKind.offline, '${describeTlsFailure(inner, e.requestOptions.uri.host)} Nothing was sent.'),
     _ => PostmanApiException(PostmanErrorKind.timeout, 'The connection to Postman was interrupted.', ambiguous: write),
   };
 }
 
 /// A Dio instance for Postman traffic only: no cookies, no redirects, every request pinned to [origin].
 Dio pinnedDio(String origin, {Dio? base}) {
-  final dio = base ?? Dio();
+  final dio = base ?? apiLabDio();
   final pinned = Uri.parse(origin);
   dio.options
     ..baseUrl = origin
